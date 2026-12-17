@@ -1,21 +1,1770 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MetaSync — MLBB Draft Assistant</title><style>
-*{box-sizing:border-box}body{margin:0;background:#0b1120;color:#e5edf9;font:15px system-ui}header,main{max-width:1100px;margin:auto;padding:24px}header{border-bottom:1px solid #26354b}h1{margin:0;color:#8bbcff;letter-spacing:3px}h2{font-size:19px}p,small{color:#aabbd1;line-height:1.6}section{background:#131e30;border:1px solid #293a51;border-radius:14px;padding:20px;margin-bottom:16px}button,select,input{font:inherit;background:#1e3049;color:#edf5ff;border:1px solid #405675;border-radius:8px;padding:10px;max-width:100%}button{cursor:pointer}button:hover{background:#304c70}nav,.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.active{background:#285da0} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.tile{background:#19283e;border-radius:9px;padding:14px}.tile strong{color:#a9ccff}label{display:block;color:#aabbd1;margin:8px 0}select{width:100%} .muted{color:#aabbd1} .tag{font-size:12px;color:#8bbcff} .warn{color:#f4ca83}footer{padding:20px;text-align:center;color:#aabbd1} [hidden]{display:none!important}
-.tile{margin-bottom:8px}label select{margin-top:6px}main,header{padding:clamp(12px,3vw,24px)}.grid>*{min-width:0}section{overflow-wrap:anywhere}body{background:radial-gradient(ellipse at 20% 0,#132c46,transparent 55%),#070e1a;min-height:100vh}
-h1{font-size:23px;letter-spacing:5px;color:#effaff}h1:before{content:"◈";color:#59e1ce;margin-right:10px}header{border:0;padding-bottom:0}
-header p{margin:4px 0 18px}nav{gap:4px}nav button{background:transparent;border:none;color:#adbed6;font-weight:600}
-nav .active,#analyze{background:#66e4ce;color:#082321;font-weight:700}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #68e6d0}
-section{background:#101d30ed}#status{padding:10px 16px;border-left:3px solid #66e4ce}#status p{font-size:12px;margin:3px 0;color:#acc1d9}
-h2{margin:4px 0 12px;font-size:22px}h3{font-size:16px;color:#c5d9f0}
-input:not([type=checkbox]){width:100%}select,input{background:#0a1525;border-color:#304560}
-.tile{border:1px solid #263d58;background:linear-gradient(115deg,#172c45,#122239)}.tile p{margin:6px 0}.tile strong{color:#79edd9}
-.slot{margin-bottom:6px}#slots>div:first-child h3{color:#72decc}#slots>div:nth-child(2) h3{color:#ff9b95}
-#slots{margin-bottom:12px}#analysis article button{margin-top:6px}
-@media(max-width:650px){nav button{font-size:13px;padding:8px 6px}#slots{grid-template-columns:1fr 1fr;gap:6px}#slots>div:last-child{grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:0 6px}#slots h3{grid-column:span 2}.slot{font-size:13px;padding:9px 3px}section{padding:13px}}
-</style><header><h1>METASYNC</h1><p>MLBB draft intelligence · Draft companion  /  v0.4</p><nav id="nav"></nav></header><main><section id="status"></section><section class="grid"><label>Your lane<select id="lane"></select></label><label>Matchup & build rank<select id="rank"></select></label></section><section id="finder"><h2>Counterpick finder</h2><div class="grid"><div><label>Enemy hero</label><select id="enemy"></select></div><div></div><div><label>Hero search</label><input id="search" placeholder="Filter enemy heroes"></div></div><div id="result"></div><div id="livecounter"></div></section><section id="draft" hidden><h2>Draft room</h2><p>Add enemy picks for counters or leave them empty for blind picks. Allies and bans remove unavailable heroes.</p><div class="grid" id="slots"></div><div class="row"><button id="analyze">Show blind picks</button><button id="clearDraft">Clear draft</button></div><div id="analysis" aria-live="polite"></div></section><section id="build" hidden><h2>Build laboratory</h2><label>Your hero</label><select id="buildhero"></select><div id="traits"></div><div id="buildout"></div><div id="livebuild"></div></section><section id="meta" hidden><h2>Meta rankings</h2><label>Sort by</label><select id="sortmeta"></select><div id="metaout"></div><h2>Patch history</h2><div id="patchout"></div></section><section id="data" hidden><h2>Database & synchronization</h2><p>Import a compatible JSON snapshot or fetch one from a permitted CORS-enabled HTTPS endpoint. MLBBDex roster synchronization is configured below.</p><button id="refreshlive">Refresh statistics, items and patches</button><p id="livestatus"></p><button id="dexsync">Refresh MLBBDex roster</button><p id="dexstatus" role="status"></p><p>Roster source: <a style="color:#8bbcff" href="https://mlbbdex.com/en/api-doc">MLBBDex API</a> · <a style="color:#8bbcff" href="https://mobilelegends.fandom.com">Mobile Legends Wiki</a> · <a style="color:#8bbcff" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA (check source for applicable version)</a>. Lane labels normalized; local matchup notes are separate.</p><input type="file" id="import" accept=".json"><button id="export">Export database</button><p><input id="url" type="url" placeholder="https://…/database.json" style="width:75%"> <button id="sync">Sync</button></p><button id="reset">Restore bundled database</button><p id="message" role="status"></p><p>Schema: export the bundled database for an example. Imported records replace the current snapshot. Only use trusted sources; provenance is supplied by the publisher, not independently verified by this app.</p></section></main><footer>Unofficial fan project · Not affiliated with Moonton</footer><script>
-'use strict';
-const lanes=['EXP','MID','GOLD','JUNGLE','ROAM'];
-const raw={EXP:'Aldous,Argus,Masha,Sun,Aulus,Badang,Bane,Benedetta,Edith,Gloo,Hilda,Khaleed,Minsitthar,Silvanna,Terizla,Alice,Alpha,Barats,Cici,Guinevere,Julian,Lukas,Paquito,Thamuz,Uranus,X.Borg,Yin,Dyrroth,Esmeralda,Freya,Jawhead,Lapu-Lapu,Ruby,Sora,Yu Zhong,Arlott,Balmond,Chou,Gatotkaca,Martis,Phoveus,Zilong',MID:'Alice,Guinevere,Julian,Valentina,Xavier,Yve,Pharsa,Zhuxin,Vexana,Eudora,Luo Yi,Kagura,Lunox,Valir,Gord,Cyclops,Chang’e,Harley,Harith,Kadita,Lylia,Nana,Odette,Aurora,Cecilion,Novaria,Zhask,Faramis,Kimmy,Zetian,Selena',GOLD:'Brody,Melissa,Hanabi,Karrie,Clint,Bruno,Lesley,Beatrix,Claude,Moskov,Miyaa,Irithel,Layla,Granger,Natan,Popol and Kupa,Wanwan,Ixia,Obsidia,Kimmy,Harith',JUNGLE:'Ling,Fanny,Hayabusa,Alpha,Aamon,Akai,Alucard,Barats,Baxia,Benedetta,Fredrinn,Gusion,Hanzo,Helcurt,Joy,Julian,Karina,Lancelot,Leomord,Lukas,Martis,Nolan,Roger,Saber,Suyou,Yin,Aulus,Balmond',ROAM:'Tigreal,Atlas,Angela,Khufra,Akai,Belerick,Carmilla,Diggie,Estes,Floryn,Franco,Gatotkaca,Gloo,Grock,Hilda,Hylos,Johnson,Kaja,Kalea,Lolita,Mathilda,Minotaur,Rafaela,Ruby,Chou,Chip,Edith,Faramis,Jawhead,Natalia,Selena'};raw.GOLD=raw.GOLD.replace('Miyaa','Miya');
-const pairs=`Aldous|Paquito,Guinevere,Chou|Pressure early before stacks; avoid isolated late fights.
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0c0d16" />
+    <title>MetaSync · MLBB Draft Companion</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23a68aff' d='M0 34 10 6h8l3 14L32 6h8l-9 28h-8l5-14-10 12-4-13-5 15z'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://mlbbdex.com" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,700;1,800&amp;family=Inter:wght@400;500;600;700;800&amp;display=swap"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: dark;
+        --base: #0d0e16;
+        --card: #171924;
+        --soft: #1f2131;
+        --border: #2d2f40;
+        --fg: #f7f7fc;
+        --dim: #a5a8be;
+        --accent: #b599ff;
+        --mint: #58ecc0;
+        --pink: #ff8798;
+        --round: 15px;
+        --display: 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif;
+      }
+      body {
+        margin: 0;
+        color: var(--fg);
+        font:
+          14px/1.53 Inter,
+          system-ui,
+          sans-serif;
+        background: radial-gradient(ellipse at 45% 0, #211a3988, transparent 720px), var(--base);
+        min-height: 100vh;
+      }
+      .wrap {
+        width: min(1160px, 92%);
+        margin: auto;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+        min-width: 0;
+      }
+      button,
+      a {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button,
+      .control {
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        line-height: 1.25;
+        background: var(--soft);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 11px 15px;
+        font-weight: 600;
+        transition: 0.16s ease;
+      }
+      button:hover,
+      .control:hover {
+        border-color: #8671cd;
+        background-color: #282940;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      .control:focus-within,
+      summary:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button.primary {
+        background: linear-gradient(110deg, #7549e6, #855cf2);
+        color: white;
+        border-color: #9e7cff;
+        padding: 13px 24px;
+        box-shadow: 0 4px 20px #7a50ff20;
+      }
+      .primary:hover {
+        filter: brightness(1.15);
+      }
+      svg {
+        display: block;
+        flex-shrink: 0;
+      }
+      .ico,
+      [data-i] {
+        display: inline-flex;
+        flex-shrink: 0;
+      }
+      a {
+        color: var(--accent);
+        text-underline-offset: 3px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h2,
+      h3 {
+        letter-spacing: -0.035em;
+        line-height: 1.23;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      h2 {
+        font-size: 22px;
+      }
+      h3 {
+        font-size: 17px;
+      }
+      p,
+      small,
+      .dim,
+      .muted,
+      .explain,
+      #draftStatus {
+        color: var(--dim);
+      }
+      p {
+        line-height: 1.6;
+        margin: 0.65em 0;
+      }
+      small,
+      .muted,
+      .explain {
+        font-size: 12px;
+        line-height: 1.65;
+      }
+      .warn {
+        color: #ffca79;
+      }
+      .green {
+        color: var(--mint);
+      }
+      .red {
+        color: var(--pink);
+      }
+      header {
+        border-bottom: 1px solid #282836;
+        background: #10111bf0;
+      }
+      .mast,
+      nav,
+      .brand,
+      .status,
+      .toolbar,
+      .sectionTop,
+      .actions,
+      .draftHead,
+      .actionbar,
+      .filterRow,
+      .dialogTitle,
+      .tags,
+      .eyebrow,
+      .toggle,
+      #artControls,
+      .metrics,
+      footer,
+      .chip,
+      .line,
+      .buildtop,
+      .subhero,
+      .person,
+      .cardInfo,
+      .split {
+        display: flex;
+        align-items: center;
+      }
+      .mast {
+        height: 74px;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand {
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: -1.35px;
+        color: var(--fg);
+        text-decoration: none;
+      }
+      .brand span {
+        color: var(--accent);
+      }
+      .brand svg {
+        width: 36px;
+        margin-right: 9px;
+      }
+      nav {
+        height: 100%;
+        gap: clamp(4px, 1.4vw, 25px);
+      }
+      nav button,
+      .status,
+      .mutebtn,
+      .close {
+        border: 0;
+        background: none;
+        color: var(--dim);
+        font-size: 14px;
+      }
+      nav button {
+        position: relative;
+        height: 100%;
+        padding-inline: 8px;
+        border-radius: 0;
+      }
+      nav button:hover,
+      .status:hover,
+      .mutebtn:hover,
+      .close:hover {
+        background: none;
+        color: #fff;
+      }
+      nav button.active {
+        color: #beabff;
+      }
+      nav button.active:after {
+        content: '';
+        position: absolute;
+        bottom: -1px;
+        left: 2px;
+        right: 2px;
+        height: 3px;
+        border-radius: 3px;
+        background: #a184ff;
+        box-shadow: 0 -4px 18px #926fff80;
+      }
+      .status {
+        font-size: 12px;
+        font-weight: 500;
+        padding: 8px 0;
+      }
+      .status i {
+        background: currentColor;
+        color: #f4be72;
+        width: 7px;
+        height: 7px;
+        border-radius: 100%;
+        box-shadow: 0 0 0 4px #f4be7212;
+      }
+      .status.ok i {
+        color: var(--mint);
+        box-shadow: 0 0 0 4px #58ecc014;
+      }
+      .toolbar {
+        margin: 27px 0 20px;
+        gap: 12px;
+      }
+      .control {
+        position: relative;
+        background: #191b29;
+        min-height: 49px;
+        gap: 11px;
+        padding: 10px 16px;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .control [data-i] {
+        color: var(--accent);
+      }
+      .control [data-i='down'] {
+        margin-left: auto;
+        color: var(--dim);
+      }
+      .control b {
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .control select {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+      }
+      select option {
+        background: #171927;
+        color: white;
+      }
+      .hint,
+      .searchbar {
+        color: var(--dim);
+        font-weight: 500;
+      }
+      .searchbar,
+      #context {
+        flex: 1;
+        text-align: left;
+        justify-content: start;
+      }
+      #context {
+        font-size: 28px;
+        letter-spacing: -0.05em;
+        font-weight: 700;
+      }
+      .searchbar [data-i='search'] {
+        color: #bebed3;
+      }
+      .searchbar [data-i='grid'] {
+        border-left: 1px solid #39394a;
+        padding-left: 15px;
+        margin-left: 4px;
+      }
+      kbd {
+        margin-left: auto;
+        font:
+          500 13px Inter,
+          system-ui;
+        border: 1px solid #414255;
+        padding: 1px 7px;
+        border-radius: 5px;
+        background: #222435;
+        color: #c0c1d2;
+      }
+      .feature {
+        isolation: isolate;
+        position: relative;
+        overflow: hidden;
+        border-radius: 19px;
+        background: linear-gradient(115deg, #221d40, #484080);
+        box-shadow: 0 9px 28px #0002;
+      }
+      .feature:after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border: 1px solid #bfaaf635;
+        border-radius: inherit;
+      }
+      #art,
+      #art:after {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+      }
+      #art {
+        background: repeating-linear-gradient(115deg, transparent 0 48px, #dad3ff0a 49px 50px);
+      }
+      #art:after {
+        content: '';
+        z-index: 1;
+        background:
+          linear-gradient(90deg, #18172d 0%, #1c1935f7 18%, #1e1a35db 29%, #1e193479 45%, transparent 65%),
+          linear-gradient(0deg, #0a0a1e96, transparent 40%);
+      }
+      #art img {
+        position: absolute;
+        right: 0;
+        width: 82%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 50% 21%;
+        mask-image: linear-gradient(90deg, transparent, #000 26%);
+      }
+      #art img.portrait {
+        width: 55%;
+        object-position: 50% 18%;
+        mask-image: linear-gradient(90deg, transparent 4%, #000 55%);
+      }
+      .bio {
+        padding: 32px 38px;
+        min-height: 268px;
+        display: flex;
+        align-items: flex-start;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .eyebrow {
+        font-weight: 700;
+        font-size: 11px;
+        letter-spacing: 0.17em;
+        text-transform: uppercase;
+        gap: 8px;
+        color: #c8b1ff;
+      }
+      .eyebrow:after {
+        content: '';
+        width: 46px;
+        height: 1px;
+        background: linear-gradient(90deg, #aa8afa9c, transparent);
+      }
+      h1 {
+        font: italic 800 clamp(50px, 5.65vw, 78px)/1 var(--display);
+        text-transform: uppercase;
+        letter-spacing: -0.012em;
+        margin: 5px 0 13px;
+        text-shadow: 0 2px 16px #120a2a55;
+      }
+      .tags {
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      .chip {
+        color: #deddeb;
+        font-size: 12px;
+        font-weight: 500;
+        border: 1px solid #f0edff24;
+        background: #e0d7ff10;
+        border-radius: 6px;
+        padding: 4px 9px;
+        gap: 6px;
+      }
+      .chip .ico {
+        color: #c6b4ff;
+      }
+      .tier {
+        color: #ffda90;
+        background: #ffb94f14;
+        border-color: #ffca6e47;
+        font-weight: 700;
+      }
+      .metrics {
+        margin-top: 28px;
+        gap: 0;
+      }
+      .metric {
+        padding: 0 27px;
+        border-left: 1px solid #fff2;
+        display: grid;
+        gap: 2px;
+      }
+      .metric:first-child {
+        border: 0;
+        padding-left: 0;
+      }
+      .metric b {
+        font-size: 23px;
+        font-weight: 700;
+        line-height: 1.1;
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
+      }
+      .metric small {
+        color: #b8b6ce;
+        font-weight: 500;
+      }
+      #artControls {
+        position: absolute;
+        right: 19px;
+        bottom: 17px;
+        gap: 6px;
+      }
+      #artControls button,
+      .close {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        padding: 0;
+      }
+      #artControls button {
+        border: 1px solid #ffffff38;
+        background: #10121da8;
+      }
+      #artControls button:hover {
+        background: #593cae;
+      }
+      #skin {
+        font-size: 11px;
+        font-weight: 500;
+        margin-right: 5px;
+        text-shadow:
+          0 1px 6px #000,
+          0 3px 10px #000;
+      }
+      .sectionTop {
+        justify-content: space-between;
+        margin: 30px 0 15px;
+        gap: 10px;
+      }
+      .sectionTop h2 [data-i],
+      h2 [data-i] {
+        color: var(--accent);
+      }
+      .sectionTop h2 .green {
+        color: var(--mint);
+      }
+      .sectionTop h2 .red {
+        color: var(--pink);
+      }
+      .toggle {
+        background: #151622;
+        border: 1px solid #2d2e40;
+        border-radius: 10px;
+        gap: 3px;
+        padding: 3px;
+      }
+      .toggle button {
+        background: none;
+        border: 0;
+        font-size: 12px;
+        color: #b7b8ca;
+        padding: 8px 14px;
+        border-radius: 7px;
+        white-space: nowrap;
+      }
+      .toggle button.active {
+        background: #392e5c;
+        color: #d8c8ff;
+        box-shadow: inset 0 0 0 1px #674b9b9c;
+      }
+      .toggle button:hover {
+        color: #fff;
+      }
+      .deck {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .heroCard {
+        display: flex;
+        align-items: stretch;
+        flex-direction: column;
+        position: relative;
+        text-align: left;
+        isolation: isolate;
+        overflow: hidden;
+        aspect-ratio: 0.83;
+        justify-content: flex-end;
+        border-radius: 14px;
+        padding: 13px;
+        gap: 6px;
+        border-color: #3b3a51;
+        background: #1c1d2d;
+      }
+      .heroCard:hover {
+        transform: translateY(-3px);
+        border-color: #9f85ef;
+        box-shadow: 0 9px 21px #0005;
+      }
+      .face {
+        display: grid;
+        place-items: center;
+        position: relative;
+        isolation: isolate;
+        flex: none;
+        overflow: hidden;
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        background: linear-gradient(145deg, hsl(var(--h) 30% 32%), #1c1c32);
+        color: #ffffffbf;
+        font-weight: 700;
+        font-size: 15px;
+      }
+      .face img {
+        position: absolute;
+        inset: 0;
+        height: 100%;
+        width: 100%;
+        object-fit: cover;
+        object-position: center 20%;
+        transition: transform 0.25s;
+      }
+      .heroCard .face {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: -2;
+        border-radius: 0;
+        font: bold italic 45px var(--display);
+        padding-bottom: 35%;
+      }
+      .heroCard:hover img,
+      .person:hover img,
+      .rosterHero:hover img {
+        transform: scale(1.055);
+      }
+      .heroCard:after {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        background: linear-gradient(0deg, #10101c 0%, #10101cde 16%, #10101c66 38%, transparent 63%);
+      }
+      .heroCard strong {
+        font-size: clamp(15px, 1.4vw, 19px);
+        letter-spacing: -0.035em;
+        overflow-wrap: anywhere;
+        line-height: 1.1;
+      }
+      .delta {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        background: #0d1820e8;
+        backdrop-filter: blur(8px);
+        border: 1px solid #7dffd342;
+        border-radius: 6px;
+        color: var(--mint);
+        font-size: 12px;
+        font-weight: 700;
+        padding: 4px 7px;
+      }
+      .cardInfo {
+        font-size: 12px;
+        font-weight: 500;
+        color: #d0cfdf;
+        gap: 6px;
+      }
+      .cardInfo .ico:last-child,
+      .person > .ico:last-child {
+        margin-left: auto;
+      }
+      .cardInfo .ico:first-child {
+        color: #c5aaff;
+      }
+      .compact {
+        gap: 10px;
+      }
+      .person {
+        gap: 10px;
+        padding: 10px;
+        background: var(--card);
+        text-align: left;
+        justify-content: flex-start;
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .person .face {
+        width: 42px;
+        height: 45px;
+        border-radius: 8px;
+      }
+      .person small,
+      .person b {
+        display: block;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+      .person b {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .person > div {
+        min-width: 0;
+      }
+      .person small {
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .explain {
+        margin: 17px 0 27px;
+      }
+      .empty {
+        grid-column: 1/-1;
+        color: var(--dim);
+        background: var(--card);
+        border-radius: 12px;
+        padding: 22px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        align-items: start;
+      }
+      article,
+      .table {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: var(--round);
+        padding: 23px;
+        min-width: 0;
+      }
+      .pair > div > article + article {
+        margin-top: 18px;
+      }
+      article h2 {
+        font-size: 18px;
+        margin-bottom: 14px;
+      }
+      article p,
+      .tile {
+        overflow-wrap: anywhere;
+      }
+      details {
+        border-top: 1px solid var(--border);
+        padding: 12px 0;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      details p {
+        font-size: 13px;
+      }
+      .tile {
+        margin: 12px 0;
+        padding: 12px 0;
+        border-top: 1px solid var(--border);
+      }
+      .local {
+        margin-top: 16px;
+        display: flex;
+        gap: 9px;
+        flex-wrap: wrap;
+      }
+      .local .person {
+        background: #1d1e2e;
+        padding: 7px;
+      }
+      .local .face {
+        width: 33px;
+        height: 33px;
+      }
+      .actions,
+      .actionbar,
+      .draftHead,
+      .filterRow,
+      .dialogTitle,
+      .split,
+      .buildtop {
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .draftHead,
+      .filterRow,
+      .dialogTitle,
+      .split,
+      .buildtop {
+        justify-content: space-between;
+      }
+      .actions {
+        margin: 18px 0;
+      }
+      .actions button {
+        font-size: 13px;
+      }
+      input {
+        padding: 12px 14px;
+        background: #10121c;
+        border-radius: 8px;
+        border: 1px solid #393b53;
+      }
+      input[type='url'] {
+        flex: 1;
+        min-width: 110px;
+      }
+      .actionbar {
+        margin: 20px 0;
+        gap: 20px;
+      }
+      #slots {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin-top: 14px;
+      }
+      #slots article:last-child {
+        grid-column: span 2;
+      }
+      #slots h3 {
+        margin-bottom: 18px;
+      }
+      #slots .team {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 10px;
+      }
+      #slots article:last-child .team {
+        grid-template-columns: repeat(10, 1fr);
+      }
+      .slot {
+        flex-direction: column;
+        gap: 7px;
+        border: 0;
+        background: none;
+        padding: 0;
+        justify-content: start;
+        position: relative;
+      }
+      .slot:hover .blank,
+      .slot:hover .face {
+        border-color: var(--accent);
+      }
+      .slot small {
+        line-height: 1.3;
+        font-size: 11px;
+        color: #c7c8db;
+      }
+      .slot .face,
+      .blank {
+        width: 100%;
+        aspect-ratio: 1;
+        height: auto;
+        border-radius: 10px;
+        border: 1px solid #34354a;
+      }
+      .blank {
+        display: grid;
+        place-items: center;
+        color: #808197;
+        border-style: dashed;
+        background: #11121c;
+      }
+      #analysis,
+      .buildGrid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-bottom: 20px;
+      }
+      #analysis > p,
+      #analysis > h2 {
+        grid-column: 1/-1;
+        margin: 0;
+      }
+      #analysis article,
+      #livebuild article {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      #analysis button {
+        margin-top: auto;
+      }
+      #analysis .person {
+        border: 0;
+        padding: 0;
+        margin-bottom: 12px;
+        font-size: 17px;
+      }
+      #analysis p {
+        font-size: 13px;
+        margin-bottom: 14px;
+      }
+      .subhero {
+        gap: 16px;
+        background: linear-gradient(110deg, #262141, #181b2c);
+        border: 1px solid #443957;
+        border-radius: 14px;
+        padding: 18px;
+      }
+      .subhero .face {
+        width: 75px;
+        height: 84px;
+      }
+      .subhero p {
+        margin: 4px 0;
+      }
+      .subhero button {
+        margin-left: auto;
+      }
+      #traits {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      #traits label {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        padding: 9px 11px;
+        cursor: pointer;
+        border-radius: 9px;
+        background: #25263a;
+        font-size: 13px;
+      }
+      #traits input {
+        accent-color: #936aff;
+      }
+      #traits label:has(:checked) {
+        background: #413568;
+      }
+      .itemrow {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 0;
+        font-weight: 500;
+      }
+      .itemrow b {
+        display: grid;
+        place-items: center;
+        background: #312c4c;
+        border-radius: 7px;
+        width: 28px;
+        height: 28px;
+        font-size: 12px;
+        color: #cdbbff;
+      }
+      .buildtop {
+        padding-bottom: 14px;
+      }
+      .buildtop b {
+        font-size: 16px;
+      }
+      .buildGrid .split {
+        margin-top: auto;
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        font-size: 12px;
+      }
+      .buildGrid p {
+        font-size: 13px;
+        margin: 12px 0 20px;
+      }
+      .buildGrid p b {
+        color: #e7e6ef;
+      }
+      .table {
+        padding: 0;
+        overflow: hidden;
+        margin: 15px 0;
+      }
+      .statsRow {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 2.3fr 0.8fr repeat(4, 1fr);
+        text-align: right;
+        gap: 6px;
+        align-items: center;
+        padding: 11px 19px;
+        background: none;
+        border: 0;
+        border-bottom: 1px solid #2b2c3b;
+        border-radius: 0;
+        font-variant-numeric: tabular-nums;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .statsRow:first-child {
+        background: #202232;
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .statsRow > span:first-child {
+        text-align: left;
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        font-weight: 600;
+      }
+      .statsRow .face {
+        width: 38px;
+        height: 38px;
+      }
+      .statsRow .tier {
+        background: none;
+      }
+      .statsRow em {
+        font-style: normal;
+        color: #f3ba70;
+      }
+      .line {
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 0;
+        border-top: 1px solid var(--border);
+        text-transform: capitalize;
+      }
+      .line a {
+        text-decoration: none;
+      }
+      .line a:hover {
+        text-decoration: underline;
+      }
+      .line small {
+        white-space: nowrap;
+      }
+      footer {
+        justify-content: space-between;
+        gap: 16px;
+        border-top: 1px solid var(--border);
+        padding: 24px 0 32px;
+        font-size: 12px;
+        line-height: 1.7;
+        color: var(--dim);
+      }
+      footer.wrap {
+        margin-top: 44px;
+      }
+      footer div:last-child {
+        text-align: right;
+      }
+      dialog {
+        width: min(720px, 94vw);
+        background: #161824;
+        max-height: 86dvh;
+        overflow: auto;
+        color: var(--fg);
+        padding: 24px;
+        border: 1px solid #404158;
+        border-radius: 18px;
+        box-shadow: 0 20px 100px #0007;
+      }
+      dialog::backdrop {
+        background: #080814c9;
+        backdrop-filter: blur(5px);
+      }
+      body:has(dialog[open]) {
+        overflow: hidden;
+      }
+      .dialogTitle {
+        margin-bottom: 15px;
+      }
+      dialog .control {
+        width: 100%;
+        background: #10121d;
+        padding: 4px 12px;
+      }
+      dialog input {
+        background: transparent;
+        border: 0;
+        flex: 1;
+        outline: none;
+        padding: 10px 0;
+      }
+      #filters {
+        margin: 14px 0;
+        overflow: auto;
+      }
+      #filters button {
+        flex: 1;
+      }
+      #roster {
+        height: min(440px, 48dvh);
+        grid-auto-rows: max-content;
+        display: grid;
+        gap: 10px;
+        align-content: start;
+        grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+        overflow: auto;
+        padding: 5px;
+        scrollbar-width: thin;
+      }
+      .rosterHero {
+        padding: 0 0 8px;
+        gap: 7px;
+        font-size: 12px;
+        flex-direction: column;
+        justify-content: start;
+        overflow: hidden;
+      }
+      .rosterHero .face {
+        height: auto;
+        aspect-ratio: 1;
+        width: 100%;
+        border-radius: 0;
+      }
+      #details {
+        width: min(460px, 94vw);
+      }
+      #details .actions button {
+        flex: 1;
+      }
+      #details .metric {
+        padding: 0 13px;
+      }
+      #details .metric:first-child {
+        padding-left: 0;
+      }
+      #details .metric b {
+        font-size: 19px;
+      }
+      #details .metrics {
+        margin: 20px 0;
+      }
+      @media (max-width: 1040px) {
+        .compact {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .deck {
+          gap: 10px;
+        }
+        .heroCard {
+          padding: 10px;
+        }
+        .mast nav {
+          gap: 3px;
+        }
+        .mast nav button {
+          font-size: 13px;
+          gap: 6px;
+        }
+        .brand {
+          font-size: 21px;
+        }
+        .status {
+          font-size: 11px;
+        }
+        #slots article {
+          padding: 16px;
+        }
+        #slots .team {
+          gap: 7px;
+        }
+      }
+      @media (max-width: 820px) {
+        .mast {
+          height: 60px;
+        }
+        .wrap {
+          width: 93%;
+        }
+        nav {
+          position: fixed;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          height: calc(65px + env(safe-area-inset-bottom));
+          padding: 0 5px env(safe-area-inset-bottom);
+          background: #12131efc;
+          border-top: 1px solid #303044;
+          justify-content: space-around;
+          z-index: 10;
+        }
+        .mast nav button {
+          flex: 1;
+          font-size: 11px;
+          line-height: 1.1;
+          font-weight: 500;
+          flex-direction: column;
+          gap: 6px;
+          padding: 6px 0;
+        }
+        nav button.active:after {
+          top: -1px;
+          bottom: auto;
+          left: 15%;
+          right: 15%;
+        }
+        .toolbar {
+          margin: 17px 0;
+          flex-wrap: wrap;
+          gap: 9px;
+        }
+        .control {
+          min-height: 43px;
+          gap: 7px;
+          font-size: 13px;
+          padding: 8px 11px;
+        }
+        .hint {
+          display: none;
+        }
+        .deck {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .heroCard strong {
+          font-size: 18px;
+        }
+        .bio {
+          padding: 23px;
+          min-height: 235px;
+        }
+        .metric {
+          padding: 0 16px;
+        }
+        .metric b {
+          font-size: 20px;
+        }
+        .pair,
+        #slots {
+          grid-template-columns: 1fr;
+        }
+        #slots article:last-child {
+          grid-column: 1;
+        }
+        #analysis,
+        .buildGrid {
+          grid-template-columns: 1fr 1fr;
+        }
+        footer.wrap {
+          display: block;
+          margin-top: 26px;
+          padding-bottom: calc(90px + env(safe-area-inset-bottom));
+        }
+        footer div:last-child {
+          text-align: left;
+          margin-top: 8px;
+        }
+      }
+      @media (max-width: 590px) {
+        .searchbar,
+        #context {
+          flex-basis: 100%;
+        }
+        .toolbar label {
+          flex: 1;
+        }
+        .hint {
+          display: inline;
+          font-size: 12px;
+        }
+        kbd {
+          display: none;
+        }
+        .searchbar [data-i='grid'] {
+          margin-left: auto;
+        }
+        .searchbar {
+          padding: 11px 13px;
+        }
+        #context {
+          font-size: 23px;
+        }
+        .feature {
+          border-radius: 14px;
+        }
+        .bio {
+          padding: 19px 16px;
+          min-height: 218px;
+          justify-content: start;
+        }
+        h1 {
+          font-size: 44px;
+          margin: 8px 0 10px;
+          max-width: 62%;
+          overflow-wrap: anywhere;
+        }
+        .eyebrow {
+          font-size: 9px;
+        }
+        #art img {
+          width: 100%;
+          object-position: 32% 30%;
+          mask-image: none;
+        }
+        #art img.portrait {
+          width: 68%;
+        }
+        #art:after {
+          background:
+            linear-gradient(90deg, #16152bf2, #19172bb8 34%, transparent 74%),
+            linear-gradient(0deg, #110f21 0%, #100e20b8 21%, transparent 53%);
+        }
+        .metrics {
+          margin-top: auto;
+          padding-top: 20px;
+          width: 100%;
+        }
+        .metric {
+          flex: 1;
+          padding: 0 0 0 15px;
+        }
+        .metric b {
+          font-size: 19px;
+        }
+        .metric small {
+          font-size: 11px;
+        }
+        .chip {
+          font-size: 10px;
+          padding: 3px 6px;
+        }
+        .tags {
+          max-width: 60%;
+          gap: 4px;
+        }
+        #artControls {
+          bottom: 79px;
+          right: 10px;
+          gap: 4px;
+        }
+        #artControls button {
+          height: 29px;
+          width: 29px;
+        }
+        #skin {
+          display: none;
+        }
+        .sectionTop {
+          margin: 23px 0 12px;
+        }
+        h2 {
+          font-size: 18px;
+          gap: 6px;
+        }
+        .toggle button {
+          font-size: 11px;
+          padding: 7px 9px;
+        }
+        .deck {
+          gap: 8px;
+        }
+        .heroCard {
+          padding: 8px;
+          gap: 3px;
+          aspect-ratio: 0.69;
+          border-radius: 10px;
+        }
+        .heroCard strong {
+          font-size: 14px;
+        }
+        .cardInfo {
+          font-size: 10px;
+          gap: 4px;
+        }
+        .delta {
+          left: 5px;
+          top: 5px;
+          font-size: 10px;
+          padding: 3px 5px;
+          gap: 2px;
+        }
+        .cardInfo .ico:last-child {
+          display: none;
+        }
+        .compact {
+          grid-template-columns: 1fr 1fr;
+        }
+        .person {
+          padding: 7px;
+          gap: 7px;
+        }
+        .person .face {
+          width: 36px;
+          height: 40px;
+        }
+        .person b {
+          font-size: 12px;
+        }
+        #analysis,
+        .buildGrid {
+          grid-template-columns: 1fr;
+        }
+        article,
+        dialog {
+          padding: 16px;
+        }
+        #slots article:last-child .team {
+          grid-template-columns: repeat(5, 1fr);
+        }
+        .subhero {
+          flex-wrap: wrap;
+          padding: 12px;
+          gap: 10px;
+        }
+        .subhero .face {
+          width: 55px;
+          height: 66px;
+        }
+        .subhero p {
+          font-size: 12px;
+        }
+        .subhero button {
+          padding: 9px;
+        }
+        .statsRow {
+          grid-template-columns: 1.8fr 0.5fr repeat(3, 1fr);
+          gap: 2px;
+          padding: 10px 6px;
+          font-size: 11px;
+        }
+        .statsRow > span:first-child {
+          gap: 5px;
+          overflow-wrap: anywhere;
+        }
+        .statsRow .face {
+          width: 25px;
+          height: 29px;
+          border-radius: 5px;
+        }
+        .statsRow > span {
+          grid-row: 1 / 3;
+        }
+        .statsRow > span:nth-child(2) {
+          grid-area: 1/2;
+        }
+        .statsRow > span:last-child {
+          grid-area: 2/2;
+          font-size: 10px;
+          color: var(--dim);
+        }
+        .statsRow:first-child {
+          font-size: 10px;
+        }
+        #roster {
+          grid-template-columns: repeat(4, 1fr);
+          gap: 6px;
+          padding: 4px;
+        }
+        .rosterHero {
+          font-size: 10px;
+        }
+        .actionbar {
+          gap: 8px;
+        }
+        .actions button {
+          font-size: 12px;
+        }
+      }
+      @media (max-width: 390px) {
+        .hint {
+          display: none;
+        }
+        .toggle button {
+          padding: 7px;
+        }
+        .sectionTop h2 {
+          font-size: 16px;
+        }
+        .person > .ico:last-child {
+          display: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+      .heroCard .face img {
+        object-position: 50% 5%;
+      }
+      .delta {
+        position: static;
+        order: 1;
+        align-self: flex-start;
+        margin-top: 2px;
+      }
+      .heroCard:after {
+        background: linear-gradient(0deg, #10101c 1%, #10101cec 24%, #10101c85 42%, transparent 65%);
+      }
+      @media (max-width: 590px) {
+        .heroCard {
+          gap: 4px;
+        }
+        .heroCard:after {
+          background: linear-gradient(0deg, #10101c 2%, #10101ce6 30%, #10101c33 61%, transparent 70%);
+        }
+      }
+      #slots article:last-child {
+        padding-block: 16px;
+      }
+      #slots article:last-child .slot {
+        max-width: 75px;
+        margin: auto;
+        width: 100%;
+      }
+      #slots article:last-child h3 {
+        margin-bottom: 12px;
+      }
+      #slots article:last-child .face {
+        filter: saturate(0.6);
+      }
+      #slots article:last-child .face:after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(135deg, transparent 48%, #fb6c8980 49% 51%, transparent 52%);
+      }
+      @media (max-width: 590px) {
+        #art img:not(.portrait) {
+          width: 116%;
+          right: -4%;
+        }
+        .heroCard {
+          aspect-ratio: 0.72;
+        }
+      }
+      .equipment {
+        display: inline-grid;
+        position: relative;
+        overflow: hidden;
+        flex: none;
+        place-items: center;
+        border-radius: 50%;
+        width: 34px;
+        height: 34px;
+        background: #302845;
+        font-size: 13px;
+        color: #d2c1ff;
+      }
+      .equipment img {
+        width: 100%;
+        height: 100%;
+        position: absolute;
+        inset: 0;
+        object-fit: cover;
+      }
+      .itemDetail {
+        padding: 0;
+        border: 0;
+      }
+      .itemDetail summary {
+        display: block;
+      }
+      .itemDetail summary::-webkit-details-marker {
+        display: none;
+      }
+      .itemDetail summary:hover,
+      .itemDetail[open] summary {
+        color: #cabaff;
+      }
+      .itemDetail summary .ico {
+        margin-left: auto;
+        color: #898ba0;
+      }
+      .itemDetail[open] .ico {
+        transform: rotate(180deg);
+      }
+      .emblem {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 7px;
+      }
+      .emblem .equipment,
+      .chip .equipment {
+        width: 23px;
+        height: 23px;
+      }
+      #livebuild {
+        margin-bottom: 24px;
+      }
+      #metaout {
+        margin-top: 14px;
+      }
+      #details .metric small {
+        font-size: 11px;
+      }
+      @media (max-width: 590px) {
+        .statsRow {
+          grid-template-columns: 2fr 0.65fr repeat(3, 1fr);
+        }
+        .statsRow span:first-child {
+          gap: 4px;
+        }
+        .statsRow .face {
+          font-size: 10px;
+        }
+        .statsRow span:first-child em {
+          margin-left: -3px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap mast">
+        <a href="#/counters" class="brand" aria-label="MetaSync home"
+          ><svg viewBox="0 0 44 38" aria-hidden="true">
+            <defs>
+              <linearGradient id="aurora" gradientTransform="rotate(45)">
+                <stop stop-color="#dcc6ff" />
+                <stop offset="1" stop-color="#8962ff" />
+              </linearGradient>
+            </defs>
+            <path fill="url(#aurora)" d="M0 34 10 4h9l3 14L34 4h10L33 34h-9l6-16-11 13-5-14-5 17z" /></svg
+          >Meta<span>Sync</span></a
+        >
+        <nav id="nav" aria-label="Main"></nav>
+        <button class="status" id="status" title="Data sources and refresh settings">
+          <i></i><span id="syncLabel">Loading</span>
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="toolbar" id="toolbar">
+        <button id="pick" class="control searchbar">
+          <span data-i="search"></span><span id="pickLabel">Search enemy hero</span><kbd>/</kbd
+          ><span data-i="grid"></span>
+        </button>
+        <div id="context" hidden></div>
+        <label class="control" id="laneWrap"
+          ><span data-i="lane"></span><span class="hint">Your lane</span><b id="laneValue"></b
+          ><span data-i="down"></span
+          ><select id="lane" aria-label="Your lane"></select
+        ></label>
+        <label class="control" id="rankWrap"
+          ><span data-i="rank"></span><span class="hint">Rank</span><b id="rankValue"></b><span data-i="down"></span
+          ><select id="rank" aria-label="Rank for matchups and builds"></select
+        ></label>
+      </div>
+      <section id="counters">
+        <div id="feature" class="feature">
+          <div id="art" aria-hidden="true"></div>
+          <div class="bio">
+            <div class="eyebrow"><span data-i="focus"></span>Enemy hero</div>
+            <h1 id="heroName">Silvanna</h1>
+            <div class="tags" id="tags"></div>
+            <div class="metrics" id="metrics"></div>
+          </div>
+          <div id="artControls" hidden>
+            <span id="skin"></span><button aria-label="Previous artwork" id="prev"><span data-i="left"></span></button
+            ><button id="next" aria-label="Next artwork"><span data-i="right"></span></button>
+          </div>
+        </div>
+        <div class="sectionTop">
+          <h2><span class="green" data-i="up"></span>Best counters</h2>
+          <div class="toggle"><button id="any">All lanes</button><button id="mine">EXP only</button></div>
+        </div>
+        <div id="good" class="deck" aria-live="polite"></div>
+        <div class="sectionTop">
+          <h2><span class="red" data-i="risk"></span>Risky picks</h2>
+          <small id="rankCaption"></small>
+        </div>
+        <div class="deck compact" id="bad"></div>
+        <div class="explain" id="sourceNote"></div>
+        <div class="pair">
+          <article>
+            <h2><span data-i="book"></span>Matchup notes</h2>
+            <div id="tips"></div>
+          </article>
+          <article>
+            <h2><span data-i="spark"></span>Hero skills</h2>
+            <div id="skills"></div>
+          </article>
+        </div>
+      </section>
+      <section id="draft" hidden>
+        <div class="draftHead">
+          <p>Fill the slots you know, or start with blind picks.</p>
+          <button class="mutebtn" id="clearDraft"><span data-i="reset"></span>Clear draft</button>
+        </div>
+        <div id="slots"></div>
+        <div class="actionbar"><button class="primary" id="analyze"></button><span id="draftStatus"></span></div>
+        <div id="analysis" aria-live="polite"></div>
+      </section>
+      <section id="builds" hidden>
+        <div id="buildHead"></div>
+        <div class="sectionTop">
+          <h2><span data-i="builds"></span>Core builds</h2>
+          <small id="buildRank"></small>
+        </div>
+        <div id="livebuild"></div>
+        <article>
+          <h2><span data-i="shield"></span>Adjust for the enemy</h2>
+          <p>Choose the threats you're facing for general item suggestions.</p>
+          <div id="traits"></div>
+          <div id="buildout"></div>
+        </article>
+      </section>
+      <section id="meta" hidden>
+        <div class="filterRow">
+          <p>Overall hero performance filtered by lane eligibility. Rank scope unspecified.</p>
+          <label class="control"
+            ><span data-i="sort"></span>Sort by <b id="sortValue"></b><span data-i="down"></span
+            ><select id="sortmeta" aria-label="Sort by">
+              <option value="score">Score</option>
+              <option value="winRate">Win rate</option>
+              <option value="pickRate">Pick rate</option>
+              <option value="banRate">Ban rate</option>
+            </select></label
+          >
+        </div>
+        <div id="metaout"></div>
+      </section>
+      <section id="data" hidden>
+        <div class="pair">
+          <div>
+            <article>
+              <h2><span data-i="sync"></span>Data sync</h2>
+              <p id="summary"></p>
+              <div id="feeds"></div>
+              <p id="livestatus" role="status"></p>
+              <div class="actions">
+                <button id="refreshlive" class="primary">Refresh data</button
+                ><button id="dexsync">Refresh roster</button>
+              </div>
+              <p id="dexstatus" role="status"></p>
+              <small
+                >Roster checks run on open after 24 hours. Other data refreshes on demand after six hours. MLBBDex sets
+                the source update schedule.</small
+              >
+            </article>
+            <article>
+              <h2><span data-i="data"></span>Local database</h2>
+              <p>
+                Import a trusted MetaSync roster or export your current heroes and local notes. Live API caches stay
+                separate.
+              </p>
+              <div class="actions">
+                <button id="upload">Import JSON</button><input id="import" type="file" accept=".json" hidden /><button
+                  id="export"
+                >
+                  Export JSON
+                </button>
+              </div>
+              <div class="actions">
+                <input
+                  id="url"
+                  type="url"
+                  placeholder="https://…/database.json"
+                  aria-label="HTTPS snapshot URL"
+                /><button id="sync">Load URL</button>
+              </div>
+              <button id="reset">Restore bundled roster</button>
+              <p id="message" role="status"></p>
+            </article>
+          </div>
+          <article>
+            <h2><span data-i="book"></span>Patch history</h2>
+            <p>Listed by MLBBDex. Check each link for server and release details.</p>
+            <div id="patchout"></div>
+          </article>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <div><b>MetaSync</b> &nbsp; v0.5 &nbsp; · &nbsp; Unofficial MLBB fan project</div>
+      <div>
+        Data via <a href="https://mlbbdex.com/en/api-doc" target="_blank" rel="noopener">MLBBDex</a> ·
+        <a href="https://mobilelegends.fandom.com/" target="_blank" rel="noopener">Mobile Legends Wiki contributors</a>
+        (CC BY-SA) · Rone Arena API<br />Hero artwork and game data © Moonton and respective owners.
+      </div>
+    </footer>
+    <dialog id="gallery" aria-labelledby="galleryTitle">
+      <div class="dialogTitle">
+        <h2 id="galleryTitle">Select hero</h2>
+        <button class="close" aria-label="Close" data-i="close"></button>
+      </div>
+      <label class="control"
+        ><span data-i="search"></span
+        ><input id="search" placeholder="Search by name or role" aria-label="Search heroes" autocomplete="off"
+      /></label>
+      <div id="filters" class="toggle"></div>
+      <div id="roster"></div>
+    </dialog>
+    <dialog id="details" aria-labelledby="detailTitle">
+      <div class="dialogTitle">
+        <b>Hero overview</b><button class="close" data-i="close" aria-label="Close"></button>
+      </div>
+      <div id="detailBody"></div>
+    </dialog>
+    <script>
+      'use strict'
+      const lanes = ['EXP', 'MID', 'GOLD', 'JUNGLE', 'ROAM']
+      const lanesTitle = { EXP: 'EXP', MID: 'Mid', GOLD: 'Gold', JUNGLE: 'Jungle', ROAM: 'Roam' }
+      const ranks = {
+        all: 'All ranks',
+        epic: 'Epic',
+        legend: 'Legend',
+        mythic: 'Mythic',
+        honor: 'Mythical Honor',
+        glory: 'Mythical Glory',
+      }
+      // Compact roster from MLBBDex / Mobile Legends Wiki, CC BY-SA. Matchup notes are separate.
+      // prettier-ignore
+      const offline=[["Aamon","aamon",["Jungle"],["Assassin"],"Duke of Shards"],["Akai","akai",["Roam"],["Tank"],"Panda Warrior"],["Aldous","aldous",["Exp"],["Fighter"],"Soul Contractor"],["Alice","alice",["Exp","Jungle"],["Tank","Mage"],"Queen of Blood"],["Alpha","alpha",["Jungle","Exp"],["Fighter"],"Blade of Enmity"],["Alucard","alucard",["Jungle"],["Fighter","Assassin"],"Demon Hunter"],["Angela","angela",["Roam"],["Support"],"Bunnylove"],["Argus","argus",["Exp"],["Fighter"],"Dark Angel"],["Arlott","arlott",["Exp"],["Fighter","Assassin"],"Lone Lancer"],["Atlas","atlas",["Roam"],["Tank"],"Ocean Gladiator"],["Aulus","aulus",["Jungle","Exp"],["Fighter"],"Warrior of Ferocity"],["Aurora","aurora",["Mid"],["Mage"],"Maiden of the Glacier"],["Badang","badang",["Roam","Exp"],["Fighter"],"Tribal Warrior"],["Balmond","balmond",["Jungle","Exp"],["Fighter"],"Bloody Beast"],["Bane","bane",["Jungle","Exp"],["Fighter","Mage"],"Frozen King"],["Barats","barats",["Exp"],["Tank","Fighter"],"Dino Rider"],["Baxia","baxia",["Jungle","Roam"],["Tank"],"Mystic Tortoise"],["Beatrix","beatrix",["Gold"],["Marksman"],"Dawnbreak Soldier"],["Belerick","belerick",["Roam"],["Tank"],"Guard of Nature"],["Benedetta","benedetta",["Exp"],["Assassin","Fighter"],"Shadow Ranger"],["Brody","brody",["Gold"],["Marksman"],"The Lone Star"],["Bruno","bruno",["Gold"],["Marksman"],"The Protector"],["Carmilla","carmilla",["Roam"],["Support","Tank"],"Shadow of Twilight"],["Cecilion","cecilion",["Mid"],["Mage"],"Embrace of Night"],["Chang'e","chang-e",["Mid"],["Mage"],"Moon Palace Immortal"],["Chip","chip",["Roam"],["Support","Tank"],"Phase Technician"],["Chou","chou",["Exp","Roam"],["Fighter"],"Kung Fu Boy"],["Cici","cici",["Exp"],["Fighter"],"Buoyant Performer"],["Claude","claude",["Gold"],["Marksman"],"Master Thief"],["Clint","clint",["Gold"],["Marksman"],"West Justice"],["Cyclops","cyclops",["Mid"],["Mage"],"Starsoul Magician"],["Diggie","diggie",["Roam"],["Support"],"Timekeeper"],["Dori","dori",["Mid"],["Mage"],"Shepherd of Smiles"],["Dyrroth","dyrroth",["Exp","Jungle"],["Fighter"],"Prince of the Abyss"],["Edith","edith",["Exp"],["Tank","Marksman"],"Ancient Guard"],["Esmeralda","esmeralda",["Exp"],["Tank","Mage"],"Astrologer"],["Estes","estes",["Roam"],["Support"],"Moon Elf King"],["Eudora","eudora",["Mid"],["Mage"],"Lightning Weaver"],["Fanny","fanny",["Jungle"],["Assassin"],"Blade Dancer"],["Faramis","faramis",["Mid","Roam"],["Support","Mage"],"Soul Binder"],["Floryn","floryn",["Roam"],["Support"],"The Budding Hope"],["Franco","franco",["Roam"],["Tank"],"Frozen Warrior"],["Fredrinn","fredrinn",["Jungle"],["Fighter","Tank"],"Rogue Appraiser"],["Freya","freya",["Exp","Jungle"],["Fighter"],"Valkyrie"],["Gatotkaca","gatotkaca",["Roam","Exp"],["Tank","Fighter"],"Mighty Legend"],["Gloo","gloo",["Roam","Exp"],["Tank"],"Swamp Spirits"],["Gord","gord",["Mid"],["Mage"],"Professor of the Mystics"],["Granger","granger",["Gold"],["Marksman"],"Death Chanter"],["Grock","grock",["Roam"],["Tank","Fighter"],"Fortress Titan"],["Guinevere","guinevere",["Exp"],["Fighter"],"Ms. Violet"],["Gusion","gusion",["Jungle","Mid"],["Assassin"],"Holy Blade"],["Hanabi","hanabi",["Gold"],["Marksman"],"Scarlet Flower"],["Hanzo","hanzo",["Jungle"],["Assassin"],"Akuma Ninja"],["Harith","harith",["Gold"],["Mage"],"Time Traveler"],["Harley","harley",["Jungle","Mid"],["Assassin","Mage"],"Mage Genius"],["Hayabusa","hayabusa",["Jungle"],["Assassin"],"Crimson Shadow"],["Helcurt","helcurt",["Jungle","Roam"],["Assassin"],"Shadowbringer"],["Hilda","hilda",["Roam","Exp"],["Fighter","Tank"],"Power of Megalith"],["Hirara","hirara",["Jungle"],["Assassin"],"Fallen Scarlet"],["Hylos","hylos",["Roam"],["Tank"],"Grand Warden"],["Irithel","irithel",["Gold"],["Marksman"],"Jungle Heart"],["Ixia","ixia",["Gold"],["Marksman"],"Arclight Outlaw"],["Jawhead","jawhead",["Exp","Roam"],["Fighter"],"Steel Sweetheart"],["Johnson","johnson",["Roam"],["Tank","Support"],"Wild Engine"],["Joy","joy",["Jungle"],["Assassin"],"Flash of Miracle"],["Julian","julian",["Jungle","Exp"],["Assassin","Fighter"],"Scarlet Raven"],["Kadita","kadita",["Mid"],["Mage","Assassin"],"Ocean Goddess"],["Kagura","kagura",["Mid"],["Mage"],"Onmyouji Master"],["Kaja","kaja",["Roam"],["Support"],"Nazar King"],["Kalea","kalea",["Roam"],["Support","Fighter"],"Surging Wave"],["Karina","karina",["Jungle"],["Assassin"],"Shadow Blade"],["Karrie","karrie",["Gold"],["Marksman"],"Lost Star"],["Khaleed","khaleed",["Roam","Exp"],["Fighter"],"Desert Scimitar"],["Khufra","khufra",["Roam"],["Tank"],"Desert Tyrant"],["Kimmy","kimmy",["Mid","Gold"],["Marksman","Mage"],"Hoverjet Outrider"],["Lancelot","lancelot",["Jungle"],["Assassin"],"Blade of Roses"],["Lapu-Lapu","lapu-lapu",["Exp"],["Fighter"],"Courageous Blade"],["Layla","layla",["Gold"],["Marksman"],"Energy Gunner"],["Leomord","leomord",["Jungle"],["Fighter"],"Sworn Sword"],["Lesley","lesley",["Gold"],["Marksman","Assassin"],"Deadly Sniper"],["Ling","ling",["Jungle"],["Assassin"],"Cyan Finch"],["Lolita","lolita",["Roam"],["Support","Tank"],"Steel Elf"],["Lukas","lukas",["Exp","Jungle"],["Fighter"],"Beast of Light"],["Lunox","lunox",["Mid"],["Mage"],"Twilight Goddess"],["Luo Yi","luo-yi",["Mid"],["Mage"],"Yin-yang Geomancer"],["Lylia","lylia",["Mid"],["Mage"],"Little Witch"],["Marcel","marcel",["Roam"],["Support"],"Soul Photographer"],["Martis","martis",["Jungle","Exp"],["Fighter"],"Ashura King"],["Masha","masha",["Exp"],["Fighter","Tank"],"Wild-oats Fist"],["Mathilda","mathilda",["Roam"],["Support","Assassin"],"Swift Plume"],["Melissa","melissa",["Gold"],["Marksman"],"Cursed Needle"],["Minotaur","minotaur",["Roam"],["Tank","Support"],"Son of Minos"],["Minsitthar","minsitthar",["Exp"],["Fighter"],"Courageous Warrior"],["Miya","miya",["Gold"],["Marksman"],"Moonlight Archer"],["Moskov","moskov",["Gold"],["Marksman"],"Spear of Quiescence"],["Nana","nana",["Mid"],["Mage"],"Sweet Leonin"],["Natalia","natalia",["Jungle","Roam"],["Assassin"],"Bright Claw"],["Natan","natan",["Gold"],["Marksman"],"Spacetime Walker"],["Nolan","nolan",["Jungle"],["Assassin"],"Cosmic Wayfinder"],["Novaria","novaria",["Mid"],["Mage"],"Star Rebel"],["Obsidia","obsidia",["Gold"],["Marksman"],"Sovereign of Dark's End"],["Odette","odette",["Mid"],["Mage"],"Swan Princess"],["Paquito","paquito",["Exp","Jungle"],["Fighter","Assassin"],"The Heavenly Fist"],["Pharsa","pharsa",["Mid"],["Mage"],"Wings of Vengeance"],["Phoveus","phoveus",["Exp"],["Fighter"],"Chains of Sin"],["Popol and Kupa","popol-and-kupa",["Jungle","Gold"],["Marksman"],"Icefield Companions"],["Rafaela","rafaela",["Roam"],["Support"],"Wings of Holiness"],["Roger","roger",["Jungle"],["Fighter","Marksman"],"Dire Wolf Hunter"],["Ruby","ruby",["Exp"],["Fighter"],"Little Red Hood"],["Saber","saber",["Jungle","Roam"],["Assassin"],"Wandering Sword"],["Selena","selena",["Mid"],["Assassin","Mage"],"Abyssal Witch"],["Silvanna","silvanna",["Exp"],["Fighter"],"Imperial Knightess"],["Sora","sora",["Exp"],["Fighter","Assassin"],"Shifting Cloud"],["Sun","sun",["Exp","Jungle"],["Fighter"],"Monkey King"],["Suyou","suyou",["Jungle"],["Assassin","Fighter"],"Mask of the Immortal"],["Terizla","terizla",["Exp"],["Fighter","Tank"],"Executioner"],["Thamuz","thamuz",["Exp","Jungle"],["Fighter"],"Lord Lava"],["Tigreal","tigreal",["Roam"],["Tank"],"Warrior of Dawn"],["Uranus","uranus",["Exp"],["Tank"],"Aesthereal Defender"],["Vale","vale",["Mid"],["Mage"],"Windtalker"],["Valentina","valentina",["Mid"],["Mage"],"Prophetess of the Night"],["Valir","valir",["Mid"],["Mage"],"Son of Flames"],["Vexana","vexana",["Mid"],["Mage"],"Shimmer of Hope"],["Wanwan","wanwan",["Gold"],["Marksman"],"Agile Tiger"],["X.Borg","x-borg",["Exp"],["Fighter"],"Firaga Armor"],["Xavier","xavier",["Mid"],["Mage"],"Defier of Light"],["Yi Sun-shin","yi-sun-shin",["Jungle"],["Assassin","Marksman"],"Paenlong Legend"],["Yin","yin",["Jungle","Exp"],["Fighter","Assassin"],"Martial Genius"],["Yu Zhong","yu-zhong",["Exp"],["Fighter"],"Black Dragon"],["Yve","yve",["Mid"],["Mage"],"Astrowarden"],["Zetian","zetian",["Mid"],["Mage"],"Celestial Empress"],["Zhask","zhask",["Mid"],["Mage"],"The King of Swarms"],["Zhuxin","zhuxin",["Mid"],["Mage"],"Beacon of Spirits"],["Zilong","zilong",["Exp"],["Fighter","Assassin"],"Spear of Dragon"]]
+      const pairs = `Aldous|Paquito,Guinevere,Chou|Pressure early before stacks; avoid isolated late fights.
 Argus|Barats,Terizla,Uranus|Disengage during his ultimate and re-engage afterward.
 Masha|Freya,Ruby,Edith|Use control and avoid isolated trades when behind.
 Sun|Ruby,Terizla,X.Borg|Area damage and control help manage clones.
@@ -66,110 +1815,1365 @@ Hanabi|Clint,Brody,Lesley|Avoid grouping near bouncing attacks.
 Karrie|Brody,Clint,Melissa|Use range and burst rather than relying on durability.
 Xavier|Kagura,Kadita,Luo Yi|Avoid long-range control and pressure positioning.
 Pharsa|Kadita,Kagura,Hayabusa|Threaten stationary ultimate positioning.
-Angela|Baxia,Franco,Carmilla|Pressure supported targets carefully; consider anti-heal.`;
-const names=[...new Set(Object.values(raw).flatMap(s=>s.split(',')))].sort();const base={version:1,patch:null,updated:null,source:'Bundled illustrative matchup knowledge; not verified for the current patch',heroes:names.map(name=>({name,lanes:lanes.filter(l=>raw[l].split(',').includes(name)),counters:[],note:'No curated matchup yet.',stats:null}))};for(const line of pairs.split('\n')){const [name,c,note]=line.split('|');const h=base.heroes.find(h=>h.name===name);if(h){h.counters=c.split(',');h.note=note}}
-let db=structuredClone(base);const $=id=>document.getElementById(id);const el=(tag,text,cls)=>{let n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};function fill(s,values,empty=false){const old=s.value;s.replaceChildren();if(empty)s.append(new Option('Unknown / none',''));for(const v of values)s.append(new Option(v,v));if([...s.options].some(o=>o.value===old))s.value=old}function hero(n){return db.heroes.find(h=>h.name===n)}function tile(parent,title,body){const t=el('div',undefined,'tile');t.append(el('strong',title),el('p',body));parent.append(t)}function showStatus(){$('status').replaceChildren(el('strong',db.patch?'Patch '+db.patch:'MetaSync · '+(db.rosterFetched?'Roster cached':'Bundled roster')),el('p',db.source+' · '+(db.updated||'No live update timestamp')+' · '+db.heroes.length+' heroes in snapshot. '+(db.rosterFetched?'Roster fetched '+db.rosterFetched:'Bundled roster is provisional.'),'warn'))}function render(){showStatus();const ns=db.heroes.map(h=>h.name).sort();fill($('enemy'),ns.filter(n=>n.toLowerCase().includes($('search').value.toLowerCase())));fill($('buildhero'),ns);document.querySelectorAll('.slot').forEach(s=>fill(s,ns,true));finder();build()}
-function finder(){const h=hero($('enemy').value),r=$('result');r.replaceChildren();if(!h){r.append(el('p','No matching hero.'));return}r.append(el('h2',h.name),el('p',h.lanes.join(' / ')),el('p',h.note));if(h.profile){const p=h.profile;r.append(el('p',[p.title,(p.roles||[]).join(' / '),(p.specialties||[]).join(' / ')].filter(Boolean).join(' · ')),el('p','Skills: '+(p.skills||[]).join(' · ')));if(p.ratings)r.append(el('p','Source ratings: '+Object.entries(p.ratings).map(([k,v])=>k+': '+v).join(' · ')));}const live=window.msRanks?.data.heroes.find(x=>x.slug===slug(h));if(live)r.append(el('p',live.tier+' · Overall win '+live.winRate+'% · Pick '+live.pickRate+'% · Ban '+live.banRate+'% '+(live.lowSample?'· Low sample ':'')+'· '+ranking.data.measuredAt));else if(h.stats)r.append(el('p',`Win ${h.stats.win??'—'}% · Pick ${h.stats.pick??'—'}% · Ban ${h.stats.ban??'—'}% · ${h.stats.scope||'Scope unspecified'}`));else r.append(el('p','Win / pick / ban rates unavailable.','muted'));const g=el('div',undefined,'grid');r.append(g);for(const n of h.counters){const p=hero(n);tile(g,n,p?.lanes.includes($('lane').value)?'Your lane · qualitative suggestion':'Cross-lane or situational suggestion')}if(!h.counters.length)r.append(el('p','No curated counter data. No recommendation generated.'))}
-fill($('lane'),lanes);for(const side of ['Allies','Enemies','Bans']){const box=el('div');box.append(el('h3',side));for(let i=0;i<(side==='Bans'?10:5);i++){const s=el('select');s.className='slot';s.dataset.side=side;s.setAttribute('aria-label',side+' '+(i+1));box.append(s)}$('slots').append(box)}
-let generation=0
-const picks=side=>Array.from($('slots').querySelectorAll('select')).filter(s=>!side||s.dataset.side===side)
-const chosen=side=>picks(side).map(s=>s.value).filter(Boolean)
-function invalidate(){
- generation++
- $('analysis').replaceChildren()
- const used=chosen()
- for(const s of picks())for(const o of s.options)o.disabled=!!o.value&&o.value!==s.value&&used.includes(o.value)
- $('analyze').textContent=chosen('Enemies').length?'Find counters':'Show blind picks'
-}
-$('slots').onchange=invalidate
-$('clearDraft').onclick=()=>{for(const s of picks())s.value='';invalidate()}
-function shortlist(entries,allowed){
- return allowed.map(h=>{
-  const good=[],bad=[],notes=[]
-  let score=0
-  for(const {name,row} of entries){
-   if(!row){
-    if(hero(name)?.counters.includes(h.name))notes.push(name)
-    continue
-   }
-   for(const side of ['weak','strong']){
-    const x=row[side].find(v=>v.slug===slug(h))
-    if(!x||!Number.isFinite(x.advantage))continue
-    const weight=Math.min(5,Math.abs(x.advantage))
-    score+=side==='weak'?weight:-weight
-    ;(side==='weak'?good:bad).push(name+' ('+(x.advantage>0?'+':'')+x.advantage+')')
-   }
-  }
-  return {h,good,bad,notes,score}
- }).filter(x=>x.good.length||x.notes.length).sort((a,b)=>b.score-a.score||b.notes.length-a.notes.length||a.h.name.localeCompare(b.h.name))
-}
-async function analyze(){
- const id=++generation,r=$('analysis'),lane=$('lane').value,rank=$('rank').value
- const locked=new Set(chosen()),enemies=chosen('Enemies')
- r.replaceChildren(el('p','Checking matchups…'))
- if(locked.size!==chosen().length){r.replaceChildren(el('p','Clear duplicate picks first.'));return}
- const allowed=db.heroes.filter(h=>h.lanes.includes(lane)&&!locked.has(h.name))
- const entries=await Promise.all(enemies.map(async name=>{
-  const key=slug(hero(name))
-  if(key)try{
-   const e=await api('heroes/'+encodeURIComponent(key)+'/counters'),row=e.data[rank]
-   if(Array.isArray(row?.weak)&&Array.isArray(row?.strong)&&row.weak.length)return {name,row,stale:e.stale}
-  }catch{}
-  return {name}
- }))
- if(id!==generation)return
- const results=shortlist(entries,allowed)
- r.replaceChildren(el('h2',lane+'  /  '+(enemies.length?ranks[rank]:'Blind picks')))
- if(enemies.length){
-  const missing=entries.filter(e=>!e.row).map(e=>e.name)
-  r.append(el('p',entries.length-missing.length+' of '+entries.length+' enemies covered by rank data. Allies and bans excluded.'))
-  if(missing.length)r.append(el('p','No rank data for '+missing.join(', ')+'. Using local notes where available.','warn'))
-  if(entries.some(e=>e.stale))r.append(el('p','Refresh failed for some heroes. Using older cached matchups.','warn'))
-  r.append(el('p','Numbers show each enemy’s advantage. Negative favors your pick. Order adds favorable margins and subtracts risks, capped at 5 per matchup. Unlisted pairs are unknown.'))
- }
- function card(h,title,lines){
-  const c=el('article',undefined,'tile')
-  c.append(el('strong',title+'  ·  '+h.name))
-  for(const line of lines.filter(Boolean))c.append(el('p',line))
-  const b=el('button','View build →')
-  b.onclick=()=>{$('buildhero').value=h.name;build();$('nav').children[2].click();$('build').scrollIntoView()}
-  c.append(b);r.append(c)
- }
- for(const x of results.slice(0,6))card(x.h,x.score<0?'Risky':x.good.length?'Rank data':'Local guide',[
-  x.good.length&&'Favorable vs '+x.good.join(', '),x.bad.length&&'Risk vs '+x.bad.join(', '),x.notes.length&&'Local suggestions vs '+x.notes.join(', ')])
- if(!results.length){
-  if(enemies.length)r.append(el('p','No matching counter found. Showing general lane options.','warn'))
-  const pool=allowed.map(h=>({h,m:ranking?.data.heroes.find(x=>x.slug===slug(h))})).filter(x=>x.m).sort((a,b)=>Number(!!a.m.lowSample)-Number(!!b.m.lowSample)||b.m.score-a.m.score)
-  r.append(el('p','Overall MLBBDex scores filtered by lane eligibility. Low samples placed last. Rank filter applies only to matchups and builds.'))
-  for(const {h,m} of pool.slice(0,5))card(h,m.tier,['Win '+m.winRate+'% · Pick '+m.pickRate+'% · Ban '+m.banRate+'%',m.lowSample&&'Low sample'])
-  if(!pool.length)r.append(el('p','Rankings unavailable. Try refreshing from Database.'))
-  else provenance(r,ranking)
- }
-}
-$('analyze').onclick=analyze
-const rules=[['Healing / sustain','Consider an anti-heal item appropriate to your role; verify current item effects.'],['Magic burst','Consider Athena’s Shield if its current passive suits the matchup.'],['Sustained magic damage','Consider Radiant Armor; verify current passive.'],['Physical skill damage','Consider Antique Cuirass.'],['Basic attack pressure','Consider armor and attack mitigation, such as Blade Armor where appropriate.'],['High enemy durability','Consider penetration or sustained damage appropriate to your hero.']];for(const [t] of rules){const l=el('label'),c=el('input');c.type='checkbox';c.value=t;c.onchange=build;l.append(c,document.createTextNode(' '+t));$('traits').append(l)}function build(){const r=$('buildout');r.replaceChildren(el('h3',$('buildhero').value+' · situational considerations'),el('p','General item rules only. Verified hero-specific six-item builds, emblems and purchase orders are not yet included.'));for(const [t,n] of rules)if([...$('traits').querySelectorAll('input:checked')].some(c=>c.value===t))tile(r,t,n)}
-function validate(d){if(!d||d.version!==1||!Array.isArray(d.heroes)||!d.heroes.length||d.heroes.length>500||typeof d.source!=='string'||new Set(d.heroes.map(h=>h.name)).size!==d.heroes.length)throw Error('Invalid snapshot');for(const h of d.heroes)if(typeof h.name!=='string'||!Array.isArray(h.lanes)||!h.lanes.every(l=>lanes.includes(l))||!Array.isArray(h.counters)||!h.counters.every(c=>typeof c==='string')||typeof h.note!=='string')throw Error('Invalid hero record');return d}function save(){try{localStorage.setItem('metasync-v1',JSON.stringify(db));return 'Saved locally.'}catch{return 'Browser storage unavailable; export to keep changes.'}}function load(d){db=validate(d);render();$('message').textContent=save()}try{const s=localStorage.getItem('metasync-v1');if(s)db=validate(JSON.parse(s))}catch{}$('import').onchange=async e=>{try{load(JSON.parse(await e.target.files[0].text()))}catch(err){$('message').textContent=err.message}};$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='metasync-database.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};$('sync').onclick=async()=>{try{const u=new URL($('url').value);if(u.protocol!=='https:')throw Error('HTTPS required');$('message').textContent='Fetching…';const res=await fetch(u,{credentials:'omit',signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('HTTP '+res.status);load(await res.json())}catch(e){$('message').textContent='Sync failed; previous data retained. '+e.message}};$('reset').onclick=()=>{load(structuredClone(base));$('dexstatus').textContent='Bundled data restored.'};for(const [id,title] of [['finder','Counters'],['draft','Draft'],['build','Builds'],['meta','Meta'],['data','Database']]){const b=el('button',title);b.onclick=()=>{for(const x of ['finder','draft','build','meta','data'])$(x).hidden=x!==id;for(const n of $('nav').children)n.classList.toggle('active',n===b)};$('nav').append(b)}$('nav').firstChild.classList.add('active');$('enemy').onchange=finder;$('lane').onchange=finder;$('search').oninput=render;$('buildhero').onchange=build;render();$('enemy').value='Silvanna';finder();
+Angela|Baxia,Franco,Carmilla|Pressure supported targets carefully; consider anti-heal.`
 
-const normName=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'').replace('popolandkupa','popolkupa');
-const laneMap={'exp':'EXP','exp lane':'EXP','mid':'MID','mid lane':'MID','gold':'GOLD','gold lane':'GOLD','jungle':'JUNGLE','jungling':'JUNGLE','roam':'ROAM','roaming':'ROAM'};
-let syncing=false;
-async function syncRoster(){if(syncing)return;syncing=true;$('dexsync').disabled=true;$('dexstatus').textContent='Fetching roster…';try{const response=await fetch('https://mlbbdex.com/api/v1/heroes',{credentials:'omit',signal:AbortSignal.timeout(20000)});if(!response.ok)throw Error('HTTP '+response.status);const payload=await response.json();if(!Array.isArray(payload.data)||payload.data.length<100||payload.data.length>500||(typeof payload.total==='number'&&payload.total!==payload.data.length))throw Error('Incomplete or unexpected roster response');const old=new Map([...base.heroes,...db.heroes].map(h=>[normName(h.name),h]));const strings=x=>Array.isArray(x)?x.filter(v=>typeof v==='string'):[];const heroes=payload.data.map(p=>{if(!p||typeof p.name!=='string'||!p.name.trim()||typeof p.slug!=='string'||!Array.isArray(p.lanes))throw Error('Invalid API hero');const prev=old.get(normName(p.name));return {name:p.name,lanes:[...new Set(strings(p.lanes).map(l=>laneMap[l.toLowerCase().trim()]).filter(Boolean))],counters:prev?.counters||[],note:prev?.note||'No curated matchup yet.',stats:null,profile:{slug:p.slug,title:typeof p.title==='string'?p.title:'',roles:strings(p.roles),specialties:strings(p.specialties),skills:strings(p.skills),ratings:p.ratings&&typeof p.ratings==='object'?Object.fromEntries(Object.entries(p.ratings).filter(([k,v])=>typeof v==='number')):null}}});const canonical=new Map(heroes.map(h=>[normName(h.name),h.name]));for(const h of heroes)h.counters=h.counters.map(n=>canonical.get(normName(n))).filter(Boolean);const next={version:1,patch:null,updated:null,rosterFetched:new Date().toISOString(),rosterSource:payload.source||null,source:'MLBBDex roster / Mobile Legends Wiki; bundled qualitative matchup notes, not current statistical evidence',heroes};load(next);$('dexstatus').textContent='Fetched '+heroes.length+' heroes. '+$('message').textContent+' Rankings and patches refresh independently.';}catch(e){$('dexstatus').textContent='Roster sync failed; previous data retained. '+e.message;}finally{syncing=false;$('dexsync').disabled=false;}}
-$('dexsync').onclick=syncRoster;
-if(!db.rosterFetched||Date.now()-Date.parse(db.rosterFetched)>86400000)syncRoster();else $('dexstatus').textContent='Cached roster fetched '+db.rosterFetched;
+      const base = {
+        version: 1,
+        patch: null,
+        updated: null,
+        source: 'MLBBDex / Mobile Legends Wiki · CC BY-SA · local notes',
+        heroes: offline.map(([name, slug, lanes, roles, title]) => ({
+          name,
+          profile: { slug, roles, title },
+          lanes: lanes.map((l) => l.toUpperCase()),
+          counters: [],
+          note: 'No curated matchup yet.',
+          stats: null,
+        })),
+      }
+      for (const line of pairs.split('\n')) {
+        const [name, list, note] = line.split('|'),
+          h = base.heroes.find((x) => x.name === name)
+        if (h) {
+          h.counters = list.split(',')
+          h.note = note.replace(/; ([a-z])/g, (_, c) => '. ' + c.toUpperCase())
+        }
+      }
+      let db = structuredClone(base)
+      const $ = (id) => document.getElementById(id)
+      const el = (tag, text, cls) => {
+        let n = document.createElement(tag)
+        if (text !== undefined) n.textContent = text
+        if (cls) n.className = cls
+        return n
+      }
+      function hero(name) {
+        return db.heroes.find((h) => h.name === name)
+      }
+      const seed = (h) => base.heroes.find((x) => normName(x.name) === normName(h.name))
+      const slug = (h) => h?.profile?.slug
+      const byslug = (s) => db.heroes.find((h) => slug(h) === s)
+      const stat = (h) => slug(h) && ranking?.data.heroes.find((x) => x.slug === slug(h))
+      let ranking = null,
+        patches = null,
+        items = null
+      const normName = (n) =>
+        n
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '')
+          .replace('popolandkupa', 'popolkupa')
+      const laneMap = {
+        exp: 'EXP',
+        'exp lane': 'EXP',
+        mid: 'MID',
+        'mid lane': 'MID',
+        gold: 'GOLD',
+        'gold lane': 'GOLD',
+        jungle: 'JUNGLE',
+        jungling: 'JUNGLE',
+        roam: 'ROAM',
+        roaming: 'ROAM',
+      }
+      let syncing = false
+      async function syncRoster() {
+        if (syncing) return
+        syncing = true
+        $('dexsync').disabled = true
+        $('dexstatus').textContent = 'Fetching roster…'
+        try {
+          const response = await fetch('https://mlbbdex.com/api/v1/heroes', {
+            credentials: 'omit',
+            signal: AbortSignal.timeout(20000),
+          })
+          if (!response.ok) throw Error('HTTP ' + response.status)
+          const payload = await response.json()
+          if (
+            !Array.isArray(payload.data) ||
+            payload.data.length < 100 ||
+            payload.data.length > 500 ||
+            (typeof payload.total === 'number' && payload.total !== payload.data.length)
+          )
+            throw Error('Incomplete or unexpected roster response')
+          const old = new Map([...base.heroes, ...db.heroes].map((h) => [normName(h.name), h]))
+          const strings = (x) => (Array.isArray(x) ? x.filter((v) => typeof v === 'string') : [])
+          const heroes = payload.data.map((p) => {
+            if (
+              !p ||
+              typeof p.name !== 'string' ||
+              !p.name.trim() ||
+              typeof p.slug !== 'string' ||
+              !Array.isArray(p.lanes)
+            )
+              throw Error('Invalid API hero')
+            const prev = old.get(normName(p.name))
+            return {
+              name: p.name,
+              lanes: [
+                ...new Set(
+                  strings(p.lanes)
+                    .map((l) => laneMap[l.toLowerCase().trim()])
+                    .filter(Boolean),
+                ),
+              ],
+              counters: prev?.counters || [],
+              note: prev?.note || 'No curated matchup yet.',
+              stats: null,
+              profile: {
+                slug: p.slug,
+                title: typeof p.title === 'string' ? p.title : '',
+                roles: strings(p.roles),
+                specialties: strings(p.specialties),
+                skills: strings(p.skills),
+                ratings:
+                  p.ratings && typeof p.ratings === 'object'
+                    ? Object.fromEntries(Object.entries(p.ratings).filter(([k, v]) => typeof v === 'number'))
+                    : null,
+              },
+            }
+          })
+          const canonical = new Map(heroes.map((h) => [normName(h.name), h.name]))
+          for (const h of heroes) h.counters = h.counters.map((n) => canonical.get(normName(n))).filter(Boolean)
+          if (new Set(heroes.map((h) => h.profile.slug)).size !== heroes.length) throw Error('Duplicate hero')
+          const next = {
+            version: 1,
+            patch: null,
+            updated: null,
+            rosterFetched: new Date().toISOString(),
+            rosterSource: payload.source || null,
+            source:
+              'MLBBDex roster / Mobile Legends Wiki; bundled qualitative matchup notes, not current statistical evidence',
+            heroes,
+          }
+          load(next)
+          $('dexstatus').textContent =
+            'Fetched ' +
+            heroes.length +
+            ' heroes. ' +
+            $('message').textContent +
+            ' Rankings and patches refresh independently.'
+        } catch (e) {
+          $('dexstatus').textContent = 'Roster sync failed; previous data retained. ' + e.message
+        } finally {
+          syncing = false
+          $('dexsync').disabled = false
+        }
+      }
+      $('dexsync').onclick = syncRoster
+      const cache = new Map(),
+        pending = new Map()
+      const TTL = 6 * 3600000
+      async function api(path, force = false) {
+        if (pending.has(path)) return pending.get(path)
+        let old = cache.get(path)
+        if (!old)
+          try {
+            old = JSON.parse(localStorage.getItem('ms3:' + path))
+          } catch {}
+        if (old && !force && (Date.now() - old.time < TTL || !navigator.onLine))
+          return { ...old, stale: Date.now() - old.time >= TTL }
+        const job = (async () => {
+          try {
+            const r = await fetch('https://mlbbdex.com/api/v1/' + path, {
+              credentials: 'omit',
+              signal: AbortSignal.timeout(20000),
+            })
+            if (!r.ok) throw Error('HTTP ' + r.status)
+            const j = await r.json()
+            if (
+              path.endsWith('/counters') &&
+              !Object.values(j.data || {}).some((row) => row && Array.isArray(row.weak) && Array.isArray(row.strong))
+            )
+              throw Error('Unexpected matchups')
+            if (
+              !j.data ||
+              typeof j.data !== 'object' ||
+              (path === 'rankings' && !Array.isArray(j.data.heroes)) ||
+              (['patches', 'items', 'emblems', 'spells'].includes(path) && !Array.isArray(j.data))
+            )
+              throw Error('Unexpected data')
+            const entry = { data: j.data, source: j.source, time: Date.now() }
+            cache.set(path, entry)
+            try {
+              localStorage.setItem('ms3:' + path, JSON.stringify(entry))
+            } catch {}
+            return entry
+          } catch (e) {
+            if (old) return { ...old, stale: true }
+            throw e
+          } finally {
+            pending.delete(path)
+          }
+        })()
+        pending.set(path, job)
+        return job
+      }
+      function validate(d) {
+        if (
+          !d ||
+          d.version !== 1 ||
+          !Array.isArray(d.heroes) ||
+          !d.heroes.length ||
+          d.heroes.length > 500 ||
+          typeof d.source !== 'string' ||
+          new Set(d.heroes.map((h) => h.name)).size !== d.heroes.length
+        )
+          throw Error('Invalid snapshot')
+        for (const h of d.heroes)
+          if (
+            typeof h.name !== 'string' ||
+            !Array.isArray(h.lanes) ||
+            !h.lanes.every((l) => lanes.includes(l)) ||
+            !Array.isArray(h.counters) ||
+            !h.counters.every((c) => typeof c === 'string') ||
+            typeof h.note !== 'string' ||
+            (h.profile != null &&
+              (!h.profile ||
+                typeof h.profile.slug !== 'string' ||
+                ['roles', 'skills', 'specialties'].some((k) => h.profile[k] != null && !Array.isArray(h.profile[k]))))
+          )
+            throw Error('Invalid hero record')
+        return d
+      }
+      function save() {
+        try {
+          localStorage.setItem('metasync-v1', JSON.stringify(db))
+          return 'Saved locally.'
+        } catch {
+          return 'Browser storage unavailable; export to keep changes.'
+        }
+      }
+      function load(d) {
+        db = validate(d)
+        bootRoster()
+        $('message').textContent = save()
+      }
+      try {
+        const s = localStorage.getItem('metasync-v1')
+        if (s) db = validate(JSON.parse(s))
+      } catch {}
+      $('import').onchange = async (e) => {
+        try {
+          load(JSON.parse(await e.target.files[0].text()))
+        } catch (err) {
+          $('message').textContent = err.message
+        }
+      }
+      $('export').onclick = () => {
+        const u = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }))
+        const a = el('a')
+        a.href = u
+        a.download = 'metasync-database.json'
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(u), 1000)
+      }
+      $('sync').onclick = async () => {
+        try {
+          const u = new URL($('url').value)
+          if (u.protocol !== 'https:') throw Error('HTTPS required')
+          $('message').textContent = 'Fetching…'
+          const res = await fetch(u, { credentials: 'omit', signal: AbortSignal.timeout(15000) })
+          if (!res.ok) throw Error('HTTP ' + res.status)
+          load(await res.json())
+        } catch (e) {
+          $('message').textContent = 'Sync failed; previous data retained. ' + e.message
+        }
+      }
+      $('reset').onclick = () => {
+        load(structuredClone(base))
+        $('dexstatus').textContent = 'Bundled data restored.'
+      }
+      function shortlist(entries, allowed) {
+        return allowed
+          .map((h) => {
+            const good = [],
+              bad = [],
+              notes = []
+            let score = 0
+            for (const { name, row } of entries) {
+              if (!row) {
+                if (hero(name)?.counters.includes(h.name)) notes.push(name)
+                continue
+              }
+              for (const side of ['weak', 'strong']) {
+                const x = row[side].find((v) => v.slug === slug(h))
+                if (!x || !Number.isFinite(x.advantage)) continue
+                const weight = Math.min(5, Math.abs(x.advantage))
+                score += side === 'weak' ? weight : -weight
+                ;(side === 'weak' ? good : bad).push(name + ' (' + (x.advantage > 0 ? '+' : '') + x.advantage + ')')
+              }
+            }
+            return { h, good, bad, notes, score }
+          })
+          .filter((x) => x.good.length || x.notes.length)
+          .sort((a, b) => b.score - a.score || b.notes.length - a.notes.length || a.h.name.localeCompare(b.h.name))
+      }
+      const rules = [
+        ['Healing / sustain', 'Consider an anti-heal item appropriate to your role; verify current item effects.'],
+        ['Magic burst', 'Consider Athena’s Shield if its current passive suits the matchup.'],
+        ['Sustained magic damage', 'Consider Radiant Armor; verify current passive.'],
+        ['Physical skill damage', 'Consider Antique Cuirass.'],
+        ['Basic attack pressure', 'Consider armor and attack mitigation, such as Blade Armor where appropriate.'],
+        ['High enemy durability', 'Consider penetration or sustained damage appropriate to your hero.'],
+      ]
+      function describe(x) {
+        if (typeof x === 'string') return x
+        if (x && typeof x === 'object') return x.name || x.slug || JSON.stringify(x)
+        return String(x ?? '—')
+      }
 
-const ranks={all:'All ranks',epic:'Epic',legend:'Legend',mythic:'Mythic',honor:'Mythical Honor',glory:'Mythical Glory'};
-for(const [k,v] of Object.entries(ranks))$('rank').append(new Option(v,k));$('rank').value='mythic';
-fill($('sortmeta'),['winRate','pickRate','banRate','score']);
-const cache=new Map(), pending=new Map();const TTL=6*3600000;
-async function api(path,force=false){if(pending.has(path))return pending.get(path);let old=cache.get(path);if(!old)try{old=JSON.parse(localStorage.getItem('ms3:'+path));}catch{}if(old&&!force&&Date.now()-old.time<TTL)return old;const job=(async()=>{try{const r=await fetch('https://mlbbdex.com/api/v1/'+path,{credentials:'omit',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(!j.data||typeof j.data!=='object'||(path==='rankings'&&!Array.isArray(j.data.heroes))||(['patches','items','emblems','spells'].includes(path)&&!Array.isArray(j.data)))throw Error('Unexpected data');const entry={data:j.data,source:j.source,time:Date.now()};cache.set(path,entry);try{localStorage.setItem('ms3:'+path,JSON.stringify(entry))}catch{}return entry}catch(e){if(old)return {...old,stale:true};throw e}finally{pending.delete(path)}})();pending.set(path,job);return job}
-function provenance(r,e){r.append(el('p','MLBBDex / '+(e.source?.name||'source unspecified')+' · '+(e.source?.license||'license unspecified')+' · Retrieved '+new Date(e.time).toLocaleString()+(e.stale?' · Cached after request failure':'')+' · Measurement time unavailable unless shown separately.','muted'))}
-const slug=h=>h?.profile?.slug;const byslug=s=>db.heroes.find(h=>slug(h)===s);const display=s=>byslug(s)?.name||s;let seq=0,bseq=0;let ranking=null,patches=null,items=null;
-const oldFinder=finder;finder=function(){oldFinder();liveFinder()};
-async function liveFinder(){const id=++seq,h=hero($('enemy').value),r=$('livecounter'),rank=$('rank').value,lane=$('lane').value;r.replaceChildren(el('h3','Statistical matchups · '+ranks[rank]));if(!slug(h)){r.append(el('p','Synchronize roster first.'));return}r.append(el('p','Loading…'));const results=await Promise.allSettled([api('heroes/'+encodeURIComponent(slug(h))+'/counters'),api('heroes/'+encodeURIComponent(slug(h)))]);if(id!==seq)return;r.replaceChildren(el('h3','Statistical matchups · '+ranks[rank]));const c=results[0];if(c.status==='fulfilled'){const d=c.value.data[rank];if(d){r.append(el('p','Enemy win rate: '+(d.winRate??'—')+'%. Advantage is the source metric, not predicted lane win probability.'));for(const [key,title] of [['weak','Counters to enemy'],['strong','Enemy performs well against']]){r.append(el('h3',title));const g=el('div',undefined,'grid');r.append(g);for(const x of d[key]||[])tile(g,display(x.slug),`${x.advantage} source advantage · ${byslug(x.slug)?.lanes.includes(lane)?'Your lane eligible':'Cross-lane / other role'}`)}provenance(r,c.value)}else r.append(el('p','No data for selected rank.'))}else r.append(el('p','Counter data unavailable: '+c.reason.message));const p=results[1];if(p.status==='fulfilled'){const d=p.value.data;r.append(el('h3','Hero profile'),el('p',[d.title,d.damageType,d.attackType,d.resource].filter(Boolean).join(' · ')));for(const x of d.skills||[])tile(r,x.name,x.description);provenance(r,p.value)}}
-const oldBuild=build;build=function(){oldBuild();liveBuild()};
-function describe(x){if(typeof x==='string')return x;if(x&&typeof x==='object')return x.name||x.slug||JSON.stringify(x);return String(x??'—')}
-async function liveBuild(){const id=++bseq,r=$('livebuild'),h=hero($('buildhero').value),rank=$('rank').value,lane=$('lane').value;r.replaceChildren(el('h3','Source builds · '+lane+' · '+ranks[rank]));if(!slug(h))return;try{const e=await api('heroes/'+encodeURIComponent(slug(h))+'/builds');if(id!==bseq)return;const key=Object.keys(e.data).find(k=>laneMap[k.trim().toLowerCase()]===lane);const rows=e.data[key]?.[rank];if(!Array.isArray(rows)){r.append(el('p','No build for this lane and rank.'));return}for(const [i,b] of rows.entries())tile(r,'Build '+(i+1),`Items: ${(b.items||[]).map(describe).join(' → ')} | Emblem: ${describe(b.emblem)} | Talents: ${(b.talents||[]).map(describe).join(', ')} | Spell: ${describe(b.spell)} | Win ${b.winRate??'—'}% · Pick ${b.pickRate??'—'}%`);r.append(el('p','Source may provide only core items, not a complete six-item build.'));provenance(r,e)}catch(e){if(id===bseq)r.append(el('p','Build data unavailable: '+e.message))}}
-function metaRender(){const r=$('metaout');r.replaceChildren();if(ranking){if(patches?.data[0]?.date>=ranking.data.measuredAt?.slice(0,10))r.append(el('p','A listed patch is as recent as these rankings or newer. Patch coverage is uncertain.','warn'));r.append(el('p','Measured: '+(ranking.data.measuredAt||'Unknown')+' · Rank scope unspecified · filtered by roster lane, not lane-specific statistics.'));const rows=(ranking.data.heroes||[]).filter(x=>byslug(x.slug)?.lanes.includes($('lane').value)).sort((a,b)=>(b[$('sortmeta').value]??0)-(a[$('sortmeta').value]??0));for(const x of rows)tile(r,x.name+' · '+x.tier,`Win ${x.winRate}% · Pick ${x.pickRate}% · Ban ${x.banRate}%${x.lowSample?' · Low sample warning':''}`);provenance(r,ranking)}else r.append(el('p','Rankings unavailable.'));const p=$('patchout');p.replaceChildren();if(patches){p.append(el('p','Patch listing only; Original/Advanced Server status not verified.'));for(const x of patches.data.slice(0,10)){const a=el('a',x.title+' · '+x.date);try{const u=new URL(x.link);if(u.protocol==='https:')a.href=u.href}catch{}a.style.color='#8bbcff';const t=el('p');t.append(a);p.append(t)}provenance(p,patches)}}
-async function refreshLive(force=false){$('refreshlive').disabled=true;const paths=['rankings','patches','items','emblems','spells'];const out=await Promise.allSettled(paths.map(p=>api(p,force)));if(out[0].status==='fulfilled')ranking=out[0].value;if(out[1].status==='fulfilled')patches=out[1].value;if(out[2].status==='fulfilled')items=out[2].value;$('livestatus').textContent=paths.map((p,i)=>p+': '+(out[i].status==='fulfilled'?(out[i].value.stale?'cached':'available'):'failed')).join(' · ');$('refreshlive').disabled=false;window.msRanks=ranking;oldFinder();metaRender()}
-$('refreshlive').onclick=()=>refreshLive(true);$('sortmeta').onchange=metaRender;$('rank').onchange=()=>{invalidate();finder();build()};$('enemy').onchange=finder;$('buildhero').onchange=build;$('lane').onchange=()=>{invalidate();finder();build();metaRender()};const prevRender=render;render=function(){prevRender();invalidate();metaRender()};invalidate();finder();build();refreshLive();
-</script></html>
+      // Line icons use a common 24px grid.
+      const paths = {
+        counters: 'M3 3l4 1 12 13-2 2L4 7zM14 20l6-6M18 18l3 3M14 7l3-3 4-1-1 4-3 3M9 14l-6 7M4 14l6 6',
+        draft: 'M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM17.5 15v6M14.5 18h6',
+        builds: 'M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6',
+        meta: 'M4 20V11h4v9zM10 20V4h4v16zM16 20V8h4v12z',
+        data: 'M3 6a9 4 0 0 0 18 0 9 4 0 0 0-18 0v12a9 4 0 0 0 18 0V6M3 12a9 4 0 0 0 18 0',
+        grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+        search: 'M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0',
+        down: 'M6 9l6 6 6-6',
+        left: 'M15 6l-6 6 6 6',
+        right: 'M9 6l6 6-6 6',
+        lane: 'M3 20V4h17M4 20L20 4M10 20h10V10M3 15L15 3',
+        rank: 'M2 7l6 4 4-7 4 7 6-4-3 11H5zM6 21h12',
+        focus: 'M12 1v5M1 12h5M12 18v5M18 12h5M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+        up: 'M3 17l7-7 4 4 7-8M14 6h7v7',
+        risk: 'M3 7l7 7 4-4 7 8M14 18h7v-7',
+        book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+        spark: 'M10 3q0 9 9 10-9 1-9 9-1-8-9-9Q9 12 10 3zM19 2v6M16 5h6',
+        reset: 'M4 10a8 8 0 1 1 1 7M4 4v6h6',
+        plus: 'M12 5v14M5 12h14',
+        close: 'M6 6l12 12M18 6 6 18',
+        sort: 'M3 5h16M3 11h11M3 17h6M18 10v11l-3-3M18 21l3-3',
+        sync: 'M3 10a9 9 0 0 1 16-4l2 3M21 4v5h-5M21 14a9 9 0 0 1-16 4l-2-3M3 20v-5h5',
+        ban: 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M6 6l12 12',
+        shield: 'M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM12 2v20',
+        sword: 'M4 20l6-6M5 12l7 7M8 13L17 4l4-1-1 4-9 9',
+      }
+      function icon(k, n = 18) {
+        const i = el('span', undefined, 'ico')
+        i.setAttribute('aria-hidden', 'true')
+        i.innerHTML =
+          '<svg width="' +
+          n +
+          '" height="' +
+          n +
+          '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+          paths[k] +
+          '"/></svg>'
+        return i
+      }
+      for (const i of document.querySelectorAll('[data-i]'))
+        i.append(icon(i.dataset.i, i.closest('h2') ? 22 : i.dataset.i === 'down' ? 15 : 18))
+      function btn(text, fn, css = '') {
+        const b = el('button', text, css)
+        b.onclick = fn
+        return b
+      }
+      function box(css, ...nodes) {
+        const d = el('div', undefined, css)
+        d.append(...nodes)
+        return d
+      }
+      function pill(k, t) {
+        const span = el('span', undefined, 'chip')
+        span.append(icon(k, 14), t)
+        return span
+      }
+      const percentage = (x) => (Number.isFinite(x) ? x.toFixed(2) + '%' : '—')
+      const when = (t) =>
+        t && Number.isFinite(Date.parse(t))
+          ? new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+          : 'Unknown'
+      const lane = () => $('lane').value,
+        rank = () => $('rank').value
+      const lanetext = (h) => h.lanes.map((x) => lanesTitle[x]).join(' / ') || 'Flex'
+      const roles = (h) => h.profile?.roles?.join(' / ') || ''
+      function provenance(e) {
+        return el(
+          'p',
+          'MLBBDex · ' +
+            (e.source?.name || 'Unspecified source') +
+            ' · ' +
+            (e.source?.license || 'License unspecified') +
+            ' · Retrieved ' +
+            new Date(e.time).toLocaleString() +
+            (e.stale ? ' · Older cache in use' : ''),
+          'muted',
+        )
+      }
+      function imageURL(path) {
+        try {
+          const u = new URL(path, 'https://mlbbdex.com')
+          if (u.origin === 'https://mlbbdex.com' && u.pathname.startsWith('/visuels/heros/')) return u.href
+        } catch {}
+        return ''
+      }
+      function artURL(h, large = true) {
+        const key = slug(h) || slug(seed(h))
+        if (!/^[a-z0-9-]+$/.test(key || '')) return ''
+        return imageURL('/visuels/heros/' + key + '/' + (large ? 'portrait' : 'icone') + '.webp')
+      }
+      const visibleImages =
+        typeof IntersectionObserver === 'function'
+          ? new IntersectionObserver(
+              (entries) => {
+                for (const entry of entries)
+                  if (entry.isIntersecting) {
+                    const im = entry.target
+                    visibleImages.unobserve(im)
+                    im.src = im.dataset.url
+                  }
+              },
+              { root: $('roster'), rootMargin: '90px' },
+            )
+          : null
+      function face(h, big = false, eager = false, grid = false) {
+        const f = el(
+          'span',
+          h.name
+            .replace(/[^a-z0-9]/gi, '')
+            .slice(0, 2)
+            .toUpperCase(),
+          'face',
+        )
+        f.setAttribute('aria-hidden', 'true')
+        f.style.setProperty('--h', 200 + (h.name.charCodeAt(0) % 24) * 5)
+        const src = artURL(h, big)
+        if (src) {
+          const im = new Image()
+          im.loading = eager ? 'eager' : 'lazy'
+          im.decoding = 'async'
+          im.alt = ''
+          im.onerror = () => {
+            if (!big && im.src !== artURL(h)) {
+              im.src = artURL(h)
+            } else im.remove()
+          }
+          f.append(im)
+          if (grid && visibleImages) {
+            im.dataset.url = src
+            visibleImages.observe(im)
+          } else im.src = src
+        }
+        return f
+      }
+      let page = '',
+        enemyName = 'Silvanna',
+        buildName = 'Silvanna',
+        onlyLane = false
+      const pages = { counters: 'Counters', draft: 'Draft', builds: 'Builds', meta: 'Tier list', data: 'Database' }
+      for (const [key, title] of Object.entries(pages)) {
+        const b = btn(title, () => go(key))
+        b.prepend(icon(key, 19))
+        b.dataset.key = key
+        $('nav').append(b)
+      }
+      function go(key) {
+        if (!Object.hasOwn(pages, key)) key = 'counters'
+        page = key
+        if (location.hash !== '#/' + page)
+          try {
+            history.replaceState(null, '', '#/' + page)
+          } catch {}
+        for (const b of $('nav').children) {
+          const on = b.dataset.key === page
+          $(b.dataset.key).hidden = !on
+          b.classList.toggle('active', on)
+          b.setAttribute('aria-pressed', on)
+        }
+        $('pick').hidden = !['counters', 'builds'].includes(page)
+        $('pickLabel').textContent = page === 'counters' ? 'Search enemy hero…' : 'Search hero builds…'
+        $('context').hidden = !$('pick').hidden
+        $('context').textContent = { draft: 'Draft room', meta: 'Tier list', data: 'Database' }[page] || ''
+        $('laneWrap').hidden = page === 'data'
+        $('rankWrap').hidden = ['data', 'meta'].includes(page)
+        if (page === 'counters') finder()
+        if (page === 'builds') build()
+        if (page === 'meta') metaRender()
+        if (page === 'draft') renderSlots()
+        window.scrollTo(0, 0)
+      }
+      window.onhashchange = () => go(location.hash.split('/').pop().replace('#', ''))
+      $('status').onclick = () => go('data')
+      for (const l of lanes) $('lane').append(new Option(lanesTitle[l], l))
+      for (const [k, v] of Object.entries(ranks)) $('rank').append(new Option(v, k))
+      $('rank').value = 'mythic'
+      function selectors() {
+        $('laneValue').textContent = lanesTitle[lane()]
+        $('rankValue').textContent = ranks[rank()]
+        $('mine').textContent = lanesTitle[lane()] + ' only'
+      }
+      $('rank').onchange = $('lane').onchange = () => {
+        selectors()
+        invalidate()
+        if (page === 'counters') finder()
+        if (page === 'builds') build()
+        if (page === 'meta') metaRender()
+      }
+      function changeEnemy(h) {
+        enemyName = h.name
+        go('counters')
+      }
+      function changeBuild(h) {
+        buildName = h.name
+        if (!h.lanes.includes(lane()) && h.lanes.length) {
+          $('lane').value = h.lanes[0]
+          selectors()
+          invalidate()
+        }
+        go('builds')
+      }
+      let applyChoice, filter, original
+      const modal = $('gallery')
+      modal.addEventListener('close', () => {
+        if (modal.open) return
+        visibleImages?.disconnect()
+        $('roster').replaceChildren()
+      })
+      function gallery(title, fn, selected = null) {
+        original = selected
+        applyChoice = fn
+        filter = 'All'
+        $('galleryTitle').textContent = title
+        $('search').value = ''
+        $('filters').replaceChildren()
+        for (const l of ['All', ...lanes]) {
+          const b = btn(lanesTitle[l] || l, () => {
+            filter = l
+            paintGallery()
+          })
+          b.dataset.l = l
+          $('filters').append(b)
+        }
+        modal.showModal()
+        paintGallery()
+        $('search').focus()
+      }
+      function paintGallery() {
+        const q = normName($('search').value),
+          r = $('roster')
+        for (const b of $('filters').children) {
+          const sel = filter === b.dataset.l
+          b.classList.toggle('active', sel)
+          b.setAttribute('aria-pressed', sel)
+        }
+        const arr = db.heroes
+          .filter(
+            (h) =>
+              (filter === 'All' || h.lanes.includes(filter)) &&
+              (!q || normName(h.name).includes(q) || normName(roles(h)).includes(q)),
+          )
+          .sort(
+            (a, b) =>
+              Number(normName(b.name).startsWith(q)) - Number(normName(a.name).startsWith(q)) ||
+              a.name.localeCompare(b.name),
+          )
+        visibleImages?.disconnect()
+        r.replaceChildren()
+        if (original && !q && filter === 'All') {
+          const clear = btn(
+            'Remove pick',
+            () => {
+              modal.close()
+              applyChoice(null)
+            },
+            'rosterHero red',
+          )
+          clear.prepend(box('blank', icon('close')))
+          r.append(clear)
+        }
+        const locked = new Set(chosen())
+        for (const h of arr) {
+          const b = btn(
+            h.name,
+            () => {
+              modal.close()
+              applyChoice(h)
+            },
+            'rosterHero',
+          )
+          b.prepend(face(h, false, false, true))
+          b.title = [roles(h), lanetext(h)].filter(Boolean).join(' · ')
+          if (page === 'draft' && locked.has(h.name) && original !== h.name) {
+            b.disabled = true
+            b.title = 'Already picked or banned'
+          }
+          r.append(b)
+        }
+        if (!arr.length) r.append(el('p', 'No heroes found. Try another name or lane.', 'empty'))
+        r.scrollTop = 0
+      }
+      $('pick').onclick = () =>
+        page === 'builds' ? gallery('Choose your hero', changeBuild) : gallery('Choose an enemy', changeEnemy)
+      $('search').oninput = paintGallery
+      $('search').onkeydown = (e) => {
+        if (e.key === 'Enter' && e.target.value.trim()) {
+          e.preventDefault()
+          $('roster').querySelector('button:enabled')?.click()
+        }
+      }
+      for (const d of document.querySelectorAll('dialog')) {
+        d.querySelector('.close').onclick = () => d.close()
+        d.onclick = (e) => {
+          if (e.target === d) {
+            const r = d.getBoundingClientRect()
+            if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close()
+          }
+        }
+      }
+      document.addEventListener('keydown', (e) => {
+        if (
+          e.key === '/' &&
+          !e.metaKey &&
+          !e.ctrlKey &&
+          !e.altKey &&
+          !$('pick').hidden &&
+          !document.querySelector('dialog[open]') &&
+          !e.target.matches('input,select')
+        ) {
+          e.preventDefault()
+          $('pick').click()
+        }
+      })
+      function metric(label, value, css = '') {
+        return box('metric', el('b', percentage(value), css), el('small', label))
+      }
+      function metrics(h) {
+        const x = stat(h) || {},
+          v = h.stats || {}
+        return [
+          metric('Overall win', x.winRate ?? v.win, 'green'),
+          metric('Pick rate', x.pickRate ?? v.pick),
+          metric('Ban rate', x.banRate ?? v.ban),
+        ]
+      }
+      function subhero(h) {
+        const title = el('h2', h.name)
+        return box(
+          'subhero',
+          face(h, true),
+          box('', title, el('p', [roles(h), lanetext(h)].filter(Boolean).join(' · '))),
+        )
+      }
+      function inspect(h, note = '') {
+        const d = $('details'),
+          r = $('detailBody')
+        const lead = subhero(h)
+        lead.querySelector('h2').id = 'detailTitle'
+        const action = (text, fn, css) =>
+          btn(
+            text,
+            () => {
+              d.close()
+              fn(h)
+            },
+            css,
+          )
+        r.replaceChildren(lead, box('metrics', ...metrics(h)))
+        if (stat(h))
+          r.append(
+            el(
+              'small',
+              'Overall rates · ' + when(ranking.data.measuredAt) + (stat(h).lowSample ? ' · Low sample' : ''),
+            ),
+          )
+        if (note) r.append(el('p', note))
+        if (h.profile?.skills?.length) r.append(el('p', h.profile.skills.join(' · ')))
+        r.append(box('actions', action('See counters', changeEnemy), action('View builds', changeBuild, 'primary')))
+        d.showModal()
+      }
+      function person(h, detail = '', css = '', note = '') {
+        const b = btn('', () => inspect(h, note), 'person')
+        b.append(face(h), box('', el('b', h.name), el('small', detail || lanetext(h), css)), icon('right', 14))
+        return b
+      }
+
+      let seq = 0,
+        artList = [],
+        artIndex = 0,
+        artGeneration = 0,
+        currentProfile,
+        match,
+        currentKey
+      function changeArt(offset = 0) {
+        if (!artList.length) return
+        const id = ++artGeneration
+        artIndex = (artIndex + offset + artList.length) % artList.length
+        const [name, url] = artList[artIndex]
+        const img = new Image()
+        img.alt = ''
+        if (name === 'Midnight Justice') img.style.objectPosition = '50% 0%'
+        img.onload = () => {
+          if (id !== artGeneration) return
+          $('art').replaceChildren(img)
+          $('skin').textContent = name
+          $('artControls').hidden = artList.length < 2
+        }
+        img.onerror = () => {
+          if (id !== artGeneration) return
+          artList.splice(artIndex, 1)
+          $('artControls').hidden = artList.length < 2
+          if (artList.length) changeArt()
+        }
+        img.src = url
+      }
+      $('prev').onclick = () => changeArt(-1)
+      $('next').onclick = () => changeArt(1)
+      function firstArt(h) {
+        artGeneration++
+        artList = []
+        artIndex = 0
+        $('artControls').hidden = true
+        $('art').replaceChildren()
+        const src = artURL(h)
+        if (src) {
+          const i = new Image()
+          i.alt = ''
+          i.className = 'portrait'
+          i.onerror = () => i.remove()
+          i.src = src
+          $('art').append(i)
+        }
+      }
+      function profileArt(p) {
+        const available = Object.entries(p.illustrations || {})
+          .map(([name, v]) => [name, imageURL(v)])
+          .filter(([k, v]) => v)
+        if (!available.length) return
+        artList = available
+        artIndex = Math.max(
+          0,
+          artList.findIndex(([name]) => name === 'Midnight Justice'),
+        )
+        changeArt()
+      }
+      function headline() {
+        const h = hero(enemyName)
+        if (!h) return
+        const x = stat(h)
+        $('heroName').textContent = h.name
+        $('tags').replaceChildren(
+          pill(
+            'lane',
+            lanetext(h) + (h.lanes.length === 1 && ['EXP', 'MID', 'GOLD'].includes(h.lanes[0]) ? ' lane' : ''),
+          ),
+        )
+        if (roles(h)) $('tags').append(pill('sword', roles(h)))
+        if (x?.tier) $('tags').append(el('span', x.tier + ' tier', 'chip tier'))
+        if (x?.lowSample) $('tags').append(el('span', 'Low sample', 'chip warn'))
+        $('metrics').replaceChildren(...metrics(h))
+        $('metrics').title = x ? 'Overall rankings · ' + when(ranking.data.measuredAt) : 'Overall rates unavailable'
+      }
+      function matchNote(name, gap) {
+        return (
+          enemyName +
+          '’s win rate ' +
+          (gap < 0 ? 'falls' : 'rises') +
+          ' by ' +
+          Math.abs(gap).toFixed(1) +
+          ' percentage points against ' +
+          name +
+          ' in the ' +
+          ranks[rank()] +
+          ' data. This includes matchups across lanes.'
+        )
+      }
+      function bestCard(h, gap) {
+        const measured = Number.isFinite(gap)
+        const b = btn(
+          '',
+          () => inspect(h, measured ? matchNote(h.name, gap) : 'Local suggestion. No verified matchup gap.'),
+          'heroCard',
+        )
+        const tag = el('span', measured ? '+' + Math.abs(gap).toFixed(1) + ' pp' : 'Guide', 'delta')
+        tag.prepend(icon(measured ? 'up' : 'book', 14))
+        b.append(
+          face(h, true, true),
+          tag,
+          el('strong', h.name),
+          box('cardInfo', icon('lane', 13), lanetext(h), icon('right', 15)),
+        )
+        b.title = measured ? matchNote(h.name, gap) : 'Local matchup suggestion'
+        return b
+      }
+      function drawMatch() {
+        const h = hero(enemyName)
+        const good = $('good'),
+          bad = $('bad'),
+          src = $('sourceNote')
+        const row = match?.data?.[rank()]
+        const tested = Array.isArray(row?.weak) && row.weak.length > 0
+        for (const b of [$('any'), $('mine')]) {
+          const on = (b.id === 'mine') === onlyLane
+          b.classList.toggle('active', on)
+          b.setAttribute('aria-pressed', on)
+        }
+        good.replaceChildren()
+        bad.replaceChildren()
+        src.replaceChildren()
+        const included = (p) => p && (!onlyLane || p.lanes.includes(lane()))
+        if (tested) {
+          for (const x of row.weak) {
+            const p = byslug(x.slug)
+            if (included(p) && Number.isFinite(x.advantage)) good.append(bestCard(p, x.advantage))
+          }
+          for (const x of row.strong || []) {
+            const p = byslug(x.slug)
+            if (included(p) && Number.isFinite(x.advantage))
+              bad.append(
+                person(p, '−' + Math.abs(x.advantage).toFixed(1) + ' pp', 'red', matchNote(p.name, x.advantage)),
+              )
+          }
+          src.append(
+            el(
+              'div',
+              ranks[rank()] +
+                ' · ' +
+                h.name +
+                ' wins ' +
+                percentage(row.winRate) +
+                ' overall in this bracket. Green shows how many percentage points (pp) the enemy loses against a pick. Red shows the reverse. Lane filters apply to hero eligibility.',
+            ),
+          )
+          src.append(provenance(match))
+        } else {
+          for (const n of h.counters) {
+            const p = hero(n)
+            if (included(p)) good.append(bestCard(p))
+          }
+          src.append(
+            el(
+              'p',
+              match === undefined ? 'Fetching matchups…' : 'Rank data unavailable. Local suggestions may be outdated.',
+              'warn',
+            ),
+          )
+        }
+        if (!good.children.length)
+          good.append(
+            el(
+              'div',
+              match === undefined
+                ? 'Loading matchup data…'
+                : onlyLane
+                  ? 'No listed counters for this lane. Try All lanes.'
+                  : 'No counter data for this hero.',
+              'empty',
+            ),
+          )
+        if (!bad.children.length)
+          bad.append(
+            el('div', match === undefined ? 'Checking risky picks…' : 'No listed risks for this selection.', 'empty'),
+          )
+        $('rankCaption').textContent = ranks[rank()]
+      }
+      $('any').onclick = () => {
+        onlyLane = false
+        drawMatch()
+      }
+      $('mine').onclick = () => {
+        onlyLane = true
+        drawMatch()
+      }
+      function drawProfile(h, p) {
+        const tips = $('tips'),
+          skills = $('skills')
+        tips.replaceChildren(el('p', h.note || 'No local notes available.'))
+        const names = h.counters.map(hero).filter(Boolean)
+        if (names.length)
+          tips.append(
+            el('small', 'Local suggestions · independent of rank and patch'),
+            box('local', ...names.map((n) => person(n))),
+          )
+        const own = btn('View ' + h.name + ' builds', () => changeBuild(h))
+        tips.append(box('actions', own))
+        const bs = [p?.title || h.profile?.title, p?.damageType, p?.attackType, p?.resource].filter(Boolean)
+        skills.replaceChildren(el('p', bs.join(' · ')))
+        if (h.profile?.specialties?.length) skills.append(el('p', h.profile.specialties.join(' · ')))
+        if (Array.isArray(p?.skills) && p.skills.length) {
+          for (const skill of p.skills) {
+            const d = el('details')
+            d.append(el('summary', skill.name), el('p', skill.description))
+            skills.append(d)
+          }
+        } else skills.append(el('p', h.profile?.skills?.join(' · ') || 'Skill information unavailable.'))
+        const ratings = Object.entries(p?.ratings || h.profile?.ratings || {})
+        if (ratings.length)
+          skills.append(
+            el(
+              'small',
+              ratings
+                .map(
+                  ([k, v]) => (k === 'abilityEffects' ? 'Ability effects' : k[0].toUpperCase() + k.slice(1)) + ' ' + v,
+                )
+                .join(' · '),
+            ),
+          )
+      }
+      async function finder() {
+        const h = hero(enemyName)
+        if (!h) return
+        const id = ++seq,
+          key = slug(h),
+          path = 'heroes/' + encodeURIComponent(key)
+        if (currentKey !== h.name) {
+          currentKey = h.name
+          match = undefined
+          currentProfile = null
+          firstArt(h)
+        }
+        headline()
+        drawMatch()
+        drawProfile(h, currentProfile)
+        if (!key) {
+          match = null
+          drawMatch()
+          return
+        }
+        const profile = api(path)
+          .then((e) => {
+            if (id !== seq) return
+            if (!currentProfile) profileArt(e.data)
+            currentProfile = e.data
+            drawProfile(h, e.data)
+          })
+          .catch(() => {})
+        try {
+          const e = await api(path + '/counters')
+          if (id === seq) {
+            match = e
+            drawMatch()
+          }
+        } catch {
+          if (id === seq) {
+            match = null
+            drawMatch()
+          }
+        }
+        await profile
+      }
+      let generation = 0
+      const draft = { Enemies: Array(5).fill(''), Allies: Array(5).fill(''), Bans: Array(10).fill('') }
+      const chosen = (side) => (side ? draft[side] : Object.values(draft).flat()).filter(Boolean)
+      function invalidate() {
+        generation++
+        $('analysis').replaceChildren()
+        $('analyze').textContent = chosen('Enemies').length ? 'Find counters' : 'Show blind picks'
+        $('draftStatus').textContent =
+          chosen('Enemies').length +
+          ' / 5 enemies · ' +
+          chosen('Allies').length +
+          ' / 5 allies · ' +
+          chosen('Bans').length +
+          ' / 10 bans'
+      }
+      function renderSlots() {
+        const r = $('slots')
+        r.replaceChildren()
+        for (const [side, slots] of Object.entries(draft)) {
+          const panel = el('article'),
+            team = box('team'),
+            heading = el('h3', side, side === 'Enemies' ? 'red' : side === 'Allies' ? 'green' : 'dim')
+          heading.prepend(icon(side === 'Enemies' ? 'counters' : side === 'Allies' ? 'shield' : 'ban'))
+          slots.forEach((name, i) => {
+            const label = side + ' · Slot ' + (i + 1)
+            const b = btn(
+              '',
+              () =>
+                gallery(
+                  label,
+                  (h) => {
+                    slots[i] = h?.name || ''
+                    renderSlots()
+                    invalidate()
+                  },
+                  name,
+                ),
+              'slot',
+            )
+            const p = hero(name)
+            b.setAttribute('aria-label', side + ' ' + (i + 1) + (p ? ' ' + p.name : ''))
+            b.append(p ? face(p, true) : box('blank', icon('plus', 20)), el('small', p ? p.name : 'Slot ' + (i + 1)))
+            team.append(b)
+          })
+          panel.append(heading, team)
+          r.append(panel)
+        }
+      }
+      $('clearDraft').onclick = () => {
+        for (const slots of Object.values(draft)) slots.fill('')
+        renderSlots()
+        invalidate()
+      }
+      async function analyze() {
+        const id = ++generation,
+          r = $('analysis'),
+          selected = lane(),
+          bracket = rank(),
+          locked = new Set(chosen()),
+          enemies = chosen('Enemies')
+        const allowed = db.heroes.filter((h) => h.lanes.includes(selected) && !locked.has(h.name))
+        r.replaceChildren(el('p', 'Checking matchups…'))
+        const entries = await Promise.all(
+          enemies.map(async (name) => {
+            const key = slug(hero(name))
+            if (key)
+              try {
+                const e = await api('heroes/' + encodeURIComponent(key) + '/counters'),
+                  row = e.data[bracket]
+                if (Array.isArray(row?.weak) && Array.isArray(row?.strong) && row.weak.length)
+                  return { name, row, stale: e.stale }
+              } catch {}
+            return { name }
+          }),
+        )
+        if (id !== generation) return
+        const results = shortlist(entries, allowed)
+        r.replaceChildren(el('h2', lanesTitle[selected] + ' / ' + (enemies.length ? ranks[bracket] : 'Blind picks')))
+        if (enemies.length) {
+          const missing = entries.filter((e) => !e.row).map((e) => e.name)
+          r.append(
+            el(
+              'p',
+              entries.length -
+                missing.length +
+                ' of ' +
+                entries.length +
+                ' enemies covered by rank data. Allies and bans excluded.',
+            ),
+          )
+          if (missing.length)
+            r.append(el('p', 'No rank data for ' + missing.join(', ') + '. Using local notes where available.', 'warn'))
+          if (entries.some((e) => e.stale)) r.append(el('p', 'Some matchups use older cached data.', 'warn'))
+          r.append(
+            el(
+              'p',
+              'Enemy win-rate gaps are shown in points. Negative favors you. Each gap counts up to 5 points in sorting. Unlisted pairs are unknown.',
+              'muted',
+            ),
+          )
+        }
+        function card(h, title, lines) {
+          const c = el('article')
+          c.append(person(h, title))
+          for (const [label, txt, css] of lines) if (txt) c.append(el('p', label + txt, css))
+          c.append(btn('View build →', () => changeBuild(h)))
+          r.append(c)
+        }
+        for (const x of results.slice(0, 6))
+          card(x.h, x.score < 0 ? 'Risky' : x.good.length ? 'Rank data' : 'Local guide', [
+            ['Favorable vs ', x.good.join(', '), 'green'],
+            ['Risk vs ', x.bad.join(', '), 'red'],
+            ['Local suggestions vs ', x.notes.join(', ')],
+          ])
+        if (!results.length) {
+          if (enemies.length) r.append(el('p', 'No matching counter found. Showing general lane options.', 'warn'))
+          const pool = allowed
+            .map((h) => ({ h, m: stat(h) }))
+            .filter((x) => x.m)
+            .sort((a, b) => Number(!!a.m.lowSample) - Number(!!b.m.lowSample) || b.m.score - a.m.score)
+          r.append(
+            el(
+              'p',
+              'Overall MLBBDex scores filtered by lane eligibility. Low samples placed last. Rank applies only to matchups and builds.',
+            ),
+          )
+          for (const { h, m } of pool.slice(0, 5))
+            card(h, m.tier + ' tier', [
+              [
+                '',
+                'Win ' +
+                  percentage(m.winRate) +
+                  ' · Pick ' +
+                  percentage(m.pickRate) +
+                  ' · Ban ' +
+                  percentage(m.banRate),
+              ],
+              ['', m.lowSample && 'Low sample', 'warn'],
+            ])
+          if (!pool.length) r.append(el('p', 'Rankings unavailable. Try refreshing from Database.'))
+          else r.append(provenance(ranking))
+        }
+      }
+      $('analyze').onclick = analyze
+
+      let bseq = 0
+      function equipmentNode(group, key, fallback) {
+        const cell = el('span', fallback, 'equipment')
+        if (!/^[a-z0-9-]+$/.test(key)) return cell
+        const im = new Image()
+        im.alt = ''
+        im.loading = 'lazy'
+        im.onerror = () => im.remove()
+        im.src = 'https://mlbbdex.com/visuels/' + group + '/' + key + '.webp'
+        cell.append(im)
+        return cell
+      }
+      function asKey(x) {
+        return describe(x)
+          .toLowerCase()
+          .replace(/['’]/g, '')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+      }
+      function itemRow(item, index) {
+        const name = describe(item)
+        const found = items?.data.find((x) => x.name === name || x.slug === asKey(item))
+        const iconBox = equipmentNode('objets', found?.slug || asKey(item), index + 1)
+        const row = box('itemrow', iconBox, name)
+        if (!found) return row
+        const d = el('details', undefined, 'itemDetail'),
+          summary = el('summary')
+        row.append(icon('down', 14))
+        summary.append(row)
+        d.append(
+          summary,
+          el(
+            'p',
+            [found.price ? found.price + ' gold' : '', found.bonus, found.unique, found.passive, found.active]
+              .filter((v) => v && typeof v !== 'object')
+              .join(' · '),
+          ),
+        )
+        return d
+      }
+      function adjustments() {
+        const out = $('buildout')
+        out.replaceChildren()
+        for (const c of $('traits').querySelectorAll('input:checked')) {
+          const [key, note] = rules[c.value]
+          const t = box(
+            'tile',
+            el('strong', key),
+            el(
+              'p',
+              note.replace(/; ([a-z])/g, (_, c) => '. ' + c.toUpperCase()),
+            ),
+          )
+          out.append(t)
+        }
+      }
+      rules.forEach(([key], i) => {
+        const l = el('label'),
+          c = el('input')
+        c.type = 'checkbox'
+        c.value = i
+        c.onchange = adjustments
+        l.append(c, key)
+        $('traits').append(l)
+      })
+      async function build() {
+        const id = ++bseq,
+          h = hero(buildName),
+          key = slug(h),
+          r = $('livebuild')
+        if (!h) return
+        const top = subhero(h)
+        top.append(btn('See counters', () => changeEnemy(h)))
+        $('buildHead').replaceChildren(top)
+        $('buildRank').textContent = lanesTitle[lane()] + ' · ' + ranks[rank()]
+        r.replaceChildren(el('p', 'Looking up builds…'))
+        try {
+          if (!key) throw Error()
+          const e = await api('heroes/' + encodeURIComponent(key) + '/builds')
+          if (id !== bseq) return
+          const lanes = Object.keys(e.data).filter((l) => laneMap[l.trim().toLowerCase()])
+          const k = lanes.find((l) => laneMap[l.trim().toLowerCase()] === lane())
+          const rows = e.data[k]?.[rank()]
+          if (!Array.isArray(rows) || !rows.length) {
+            const change = box('actions')
+            for (const l of lanes)
+              change.append(
+                btn('Use ' + l, () => {
+                  $('lane').value = laneMap[l.trim().toLowerCase()]
+                  $('lane').onchange()
+                }),
+              )
+            r.replaceChildren(el('p', 'No build for this lane and rank. Try another lane or rank.'), change)
+            return
+          }
+          const g = box('buildGrid')
+          rows.forEach((b, i) => {
+            const c = el('article')
+            c.append(
+              box(
+                'buildtop',
+                el('b', 'Build ' + (i + 1)),
+                box('chip', equipmentNode('sorts', asKey(b.spell), '✦'), describe(b.spell)),
+              ),
+            )
+            for (const [j, item] of (b.items || []).entries()) c.append(itemRow(item, j))
+            const p = el('p')
+            p.append(
+              box(
+                'emblem',
+                equipmentNode('emblemes', asKey(b.emblem) + '-emblem', '✦'),
+                el('b', describe(b.emblem) + ' emblem'),
+              ),
+              (b.talents || []).map(describe).join(' · '),
+            )
+            c.append(
+              p,
+              box(
+                'split',
+                el('strong', percentage(b.winRate) + ' win', 'green'),
+                el('span', percentage(b.pickRate) + ' pick', 'dim'),
+              ),
+            )
+            g.append(c)
+          })
+          r.replaceChildren(
+            g,
+            el('p', 'Reported core items only. Complete your build according to the enemy lineup.'),
+            provenance(e),
+          )
+        } catch {
+          if (id === bseq)
+            r.replaceChildren(
+              el('p', 'Builds unavailable. Try again later or use the situational guide below.', 'warn'),
+            )
+        }
+      }
+      function metaRender() {
+        const r = $('metaout'),
+          sort = $('sortmeta')
+        $('sortValue').textContent = sort.selectedOptions[0].textContent
+        r.replaceChildren()
+        if (!ranking) {
+          r.append(el('p', 'Rankings unavailable. Check the Database tab.'))
+          return
+        }
+        const rows = ranking.data.heroes
+          .filter((x) => byslug(x.slug)?.lanes.includes(lane()))
+          .sort((a, b) => (b[sort.value] ?? 0) - (a[sort.value] ?? 0))
+        const t = box('table')
+        const head = box('statsRow')
+        for (const title of ['Hero', 'Tier', 'Win', 'Pick', 'Ban', 'Score']) head.append(el('span', title))
+        t.append(head)
+        for (const m of rows) {
+          const h = byslug(m.slug),
+            b = btn('', () => inspect(h), 'statsRow')
+          const name = el('span')
+          name.append(face(h), h.name)
+          if (m.lowSample) name.append(el('em', '*'))
+          b.append(
+            name,
+            el('span', m.tier, 'tier'),
+            el('span', percentage(m.winRate), 'green'),
+            el('span', percentage(m.pickRate)),
+            el('span', percentage(m.banRate)),
+            el('span', m.score),
+          )
+          t.append(b)
+        }
+        r.append(el('small', 'Measured ' + when(ranking.data.measuredAt) + ' · * Low sample'))
+        if (patches?.data[0]?.date >= ranking.data.measuredAt?.slice(0, 10))
+          r.append(
+            el('p', 'A listed patch is as recent as these rankings or newer. Patch coverage is uncertain.', 'warn'),
+          )
+        r.append(t, provenance(ranking))
+      }
+      $('sortmeta').onchange = metaRender
+      function rosterStatus() {
+        $('syncLabel').textContent = !navigator.onLine ? 'Offline' : db.heroes.length + ' heroes'
+        $('status').classList.toggle('ok', !!db.rosterFetched && navigator.onLine)
+        $('summary').textContent =
+          db.heroes.length +
+          ' heroes · ' +
+          (db.rosterFetched ? 'Roster fetched ' + new Date(db.rosterFetched).toLocaleString() : db.source)
+      }
+      function bootRoster() {
+        rosterStatus()
+        const fallback = hero('Silvanna') || db.heroes[0]
+        enemyName = hero(enemyName)?.name || fallback.name
+        buildName = hero(buildName)?.name || fallback.name
+        for (const team of Object.values(draft))
+          team.forEach((n, i) => {
+            if (!hero(n)) team[i] = ''
+          })
+        currentKey = null
+        invalidate()
+        if (modal.open) paintGallery()
+        if (page === 'counters') finder()
+        if (page === 'builds') build()
+        if (page === 'draft') renderSlots()
+        if (page === 'meta') metaRender()
+      }
+      function patchList() {
+        const r = $('patchout')
+        if (!patches) {
+          r.replaceChildren(el('p', 'Patch records unavailable.'))
+          return
+        }
+        r.replaceChildren()
+        for (const patch of patches.data.slice(0, 10)) {
+          const a = el('a', patch.title || patch.version)
+          try {
+            const u = new URL(patch.link)
+            if (u.protocol === 'https:') {
+              a.href = u.href
+              a.target = '_blank'
+              a.rel = 'noopener'
+            }
+          } catch {}
+          r.append(box('line', a, el('small', patch.date || 'Undated')))
+        }
+        r.append(provenance(patches))
+      }
+      async function refreshLive(force = false) {
+        $('refreshlive').disabled = true
+        const paths = ['rankings', 'patches', 'items', 'emblems', 'spells']
+        $('livestatus').textContent = 'Checking data…'
+        const out = await Promise.allSettled(
+          paths.map(async (path) => {
+            const e = await api(path, force)
+            if (path === 'rankings') {
+              ranking = e
+              headline()
+              if (page === 'meta') metaRender()
+            }
+            if (path === 'patches') {
+              patches = e
+              patchList()
+            }
+            if (path === 'items') {
+              items = e
+              if (page === 'builds') build()
+            }
+            return e
+          }),
+        )
+        $('feeds').replaceChildren(
+          ...paths.map((k, i) => {
+            const e = out[i].value
+            return box(
+              'line',
+              el('span', k),
+              el(
+                'small',
+                e ? (e.stale ? 'Cached · ' : '') + new Date(e.time).toLocaleString() : 'Unavailable',
+                e && !e.stale ? 'green' : 'warn',
+              ),
+            )
+          }),
+        )
+        $('livestatus').textContent = ranking
+          ? 'Rankings measured ' + when(ranking.data.measuredAt)
+          : 'Rankings unavailable.'
+        $('refreshlive').disabled = false
+        if (page === 'meta') metaRender()
+        patchList()
+      }
+      $('refreshlive').onclick = () => refreshLive(true)
+      $('upload').onclick = () => $('import').click()
+      window.addEventListener('online', rosterStatus)
+      window.addEventListener('offline', rosterStatus)
+      selectors()
+      bootRoster()
+      go(location.hash.split('/').pop().replace('#', ''))
+      if (!db.rosterFetched || Date.now() - Date.parse(db.rosterFetched) > 86400000) syncRoster()
+      else $('dexstatus').textContent = 'Roster retrieved ' + new Date(db.rosterFetched).toLocaleString()
+      refreshLive()
+    </script>
+  </body>
+</html>
